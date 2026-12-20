@@ -1,4 +1,6 @@
 import {
+  BUILDING_IDS,
+  CIV_TYPES,
   GOODS,
   GOOD_IDS,
   MAP_SIZES,
@@ -11,7 +13,7 @@ import {
 import { MinHeap } from './heap';
 import { adjacency, hexDistance } from './hex';
 import { Rng } from './rng';
-import type { BuildingId, GameSettings, GameState, GoodId, Nation, Province, TerrainId, Tile } from './types';
+import type { BuildingId, Civilian, GameSettings, GameState, GoodId, Nation, Province, TerrainId, Tile } from './types';
 
 type Noise = (x: number, y: number) => number;
 
@@ -333,23 +335,26 @@ export function generateWorld(settings: GameSettings): GameState {
     tiles[capTile].terrain = 'acker';
     tiles[capTile].gold = false;
     ensureStartResources(tiles, width, capTile, idx, provinces, rng);
-    return createNation(idx, tpl, capProv.id, capTile, idx === settings.playerNation, settings, rng);
+    return createNation(idx, tpl, capProv.id, capTile, idx === settings.playerNation, settings, rng, nationCount);
   });
 
-  // Gold
+  // Verborgene Bodenschätze (eigener Zufallsgenerator, damit der Rest der Welt unverändert bleibt)
+  const drng = new Rng(settings.seed ^ 0x2545f491);
   for (const i of land) {
     const t = tiles[i];
-    if ((t.terrain === 'gebirge' || t.terrain === 'huegel') && rng.chance(0.05)) {
-      const nearCapital = nations.some((n) => hexDistance(width, n.capitalTile, i) <= 2);
-      if (!nearCapital) t.gold = true;
-    }
+    if (nations.some((n) => n.capitalTile === i)) continue;
+    const mountainous = t.terrain === 'gebirge' || t.terrain === 'huegel';
+    const r = drng.next();
+    if (mountainous && r < 0.07) t.deposit = 'gold';
+    else if (mountainous && r < 0.17) t.deposit = 'reich';
+    else if ((t.terrain === 'steppe' || t.terrain === 'sumpf' || t.terrain === 'huegel') && r > 0.93) t.deposit = 'oel';
   }
 
   // Höhen und Flüsse (eigener Zufallsgenerator, damit der Rest der Welt unverändert bleibt)
   for (const i of land) tiles[i].height = Math.round(eRank.get(i)! * 100) / 100;
   const rivers = generateRivers(tiles, adj, elevation, land, new Rng(settings.seed ^ 0x5f3759df));
 
-  // Startausbau und Startbahnen
+  // Startausbau, Startbahnen mit Depots, bekanntes Umland
   for (const n of nations) {
     for (const nb of adj[n.capitalTile]) {
       if (tiles[nb].province >= 0 && provinces[tiles[nb].province].owner === n.id && TERRAINS[tiles[nb].terrain].resource) {
@@ -359,6 +364,20 @@ export function generateWorld(settings: GameSettings): GameState {
     for (const terr of ['huegel', 'gebirge', 'wald'] as TerrainId[]) {
       layStartRail(tiles, width, adj, provinces, n, terr);
     }
+    for (const i of land) {
+      if (hexDistance(width, n.capitalTile, i) > 2) continue;
+      const t = tiles[i];
+      t.surveyed = true;
+      if (t.deposit === 'gold') t.gold = true;
+      else if (t.deposit === 'oel') t.oil = true;
+      else if (t.deposit === 'reich') t.rich = true;
+      t.deposit = undefined;
+    }
+  }
+  const civilians: Civilian[] = [];
+  let nextId = 1;
+  for (const n of nations) {
+    for (const type of CIV_TYPES) civilians.push({ id: nextId++, owner: n.id, type, tile: n.capitalTile, job: null });
   }
 
   // Garnisonen
@@ -366,6 +385,7 @@ export function generateWorld(settings: GameSettings): GameState {
     if (p.owner === -1) {
       p.garrison = { inf: 1 + rng.int(3), kav: rng.chance(0.3) ? 1 : 0, art: 0 };
       p.fort = rng.chance(0.25) ? 1 : 0;
+      p.influence = nations.map(() => 0);
     } else if (nations[p.owner].capital === p.id) {
       p.garrison = { inf: 3, kav: 1, art: 1 };
       p.fort = 1;
@@ -394,7 +414,7 @@ export function generateWorld(settings: GameSettings): GameState {
   }
 
   return {
-    version: 1,
+    version: 2,
     settings,
     turn: 0,
     width,
@@ -410,6 +430,7 @@ export function generateWorld(settings: GameSettings): GameState {
     treaties: [],
     proposals: [],
     orders: [],
+    civilians,
     market: { price, history },
     log: [
       {
@@ -422,7 +443,7 @@ export function generateWorld(settings: GameSettings): GameState {
     battles: [],
     rivers,
     rngState: rng.state,
-    nextId: 1,
+    nextId,
     gameOver: null,
   };
 }
@@ -485,6 +506,7 @@ function createNation(
   isPlayer: boolean,
   settings: GameSettings,
   rng: Rng,
+  nationCount: number,
 ): Nation {
   const aiBonus = isPlayer ? 1 : [0.8, 1, 1.3][settings.difficulty];
   const stock = emptyStock();
@@ -495,15 +517,21 @@ function createNation(
     kohle: 3,
     erz: 3,
     wolle: 3,
-    bauholz: 10,
+    bauholz: 12,
     stahl: 8,
     tuch: 4,
     maschinen: 3,
     waren: 6,
+    konserven: 8,
+    ruestung: 4,
   });
   if (!isPlayer) for (const g of GOOD_IDS) stock[g] = Math.round(stock[g] * aiBonus);
-  const buildings = { saegewerk: 1, stahlwerk: 1, weberei: 1, maschinenfabrik: 1, manufaktur: 1 } as Record<BuildingId, number>;
-  const production = { saegewerk: -1, stahlwerk: -1, weberei: -1, maschinenfabrik: -1, manufaktur: -1 } as Record<BuildingId, number>;
+  const buildings = {} as Record<BuildingId, number>;
+  const production = {} as Record<BuildingId, number>;
+  for (const b of BUILDING_IDS) {
+    buildings[b] = 1;
+    production[b] = -1;
+  }
   return {
     id,
     name: tpl.name,
@@ -518,14 +546,20 @@ function createNation(
     stock,
     workers: 10,
     skilled: 2,
+    experts: 0,
     rural: 40,
     buildings,
     production,
     trains: 3,
+    merchantShips: 3,
     techs: [],
+    legations: new Array(nationCount).fill(0),
+    minorLegations: [],
+    embargo: [],
+    subsidy: new Array(nationCount).fill(0),
+    unsupplied: false,
     buy: {},
     sell: {},
-    buildPoints: 4,
     diploDone: [],
     victories: 0,
     ai: { aggression: rng.range(0.2, 0.9), industry: rng.range(0.3, 1), greed: rng.range(0.2, 1) },
@@ -634,4 +668,6 @@ function layStartRail(
   }
   if (path.length > 4) return;
   for (const t of path) tiles[t].rail = true;
+  // Depot am Ende der Strecke sammelt die Rohstoffe des Zielgebiets ein
+  tiles[path[0]].structure = 'depot';
 }

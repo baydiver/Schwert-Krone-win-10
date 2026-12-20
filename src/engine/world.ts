@@ -4,6 +4,8 @@ import {
   MAX_TILE_LEVEL,
   TERRAINS,
   UNITS,
+  UNIT_GENERATIONS,
+  UNSUPPLIED_FACTOR,
   type TechCategory,
 } from './data';
 import { adjacency, hexDistance } from './hex';
@@ -66,12 +68,26 @@ export function tileYield(s: GameState, tile: number): { good: GoodId | 'gold'; 
   if (t.province < 0) return null;
   const owner = s.provinces[t.province].owner;
   if (owner >= 0 && s.nations[owner].capitalTile === tile) return null; // Hauptstadt
-  if (t.gold) return { good: 'gold', amount: t.level + 1 };
+  const rich = t.rich ? 1 : 0;
+  if (t.well) return { good: 'erdoel', amount: 2 + t.level + rich };
+  if (t.gold) return { good: 'gold', amount: t.level + 1 + rich };
   const res = TERRAINS[t.terrain].resource;
   if (!res) return null;
   // Flussauen sind fruchtbarer
   const riverBonus = t.river && TERRAINS[t.terrain].category === 'agrar' ? 1 : 0;
-  return { good: res, amount: t.level + 1 + riverBonus };
+  return { good: res, amount: t.level + 1 + riverBonus + rich };
+}
+
+/** Ausbaukategorie eines Feldes (welche Kolonne es ausbaut). */
+export function tileCategory(s: GameState, tile: number): TechCategory | null {
+  const t = s.tiles[tile];
+  if (t.gold || t.well) return 'bergbau';
+  return TERRAINS[t.terrain].category;
+}
+
+export function isCoastal(s: GameState, tile: number): boolean {
+  if (s.tiles[tile].terrain === 'wasser') return false;
+  return adjacency(s.width, s.height)[tile].some((nb) => s.tiles[nb].terrain === 'wasser');
 }
 
 /** Schienennetz einer Nation, das mit der Hauptstadt verbunden ist. */
@@ -97,24 +113,48 @@ export function railNetwork(s: GameState, nation: number): Uint8Array {
   return net;
 }
 
-/** Felder, deren Erträge die Hauptstadt erreichen. */
+/** Hat die Nation einen Heimathafen (Küstenhauptstadt oder Hafen am Schienennetz)? */
+export function hasHomePort(s: GameState, nation: number, net = railNetwork(s, nation)): boolean {
+  const n = s.nations[nation];
+  if (!n.alive) return false;
+  if (isCoastal(s, n.capitalTile) && tileOwner(s, n.capitalTile) === nation) return true;
+  for (let i = 0; i < s.tiles.length; i++) if (net[i] && s.tiles[i].structure === 'hafen') return true;
+  return false;
+}
+
+/**
+ * Felder, deren Erträge die Hauptstadt erreichen:
+ * 1 = über Hauptstadt, Depot oder Hafen am Schienennetz (Bahn), 2 = über einen Hafen per Schiff.
+ * Gesammelt wird im Umkreis von einem Feld um jede Sammelstelle.
+ */
 export function connectedTiles(s: GameState, nation: number, net = railNetwork(s, nation)): Uint8Array {
   const out = new Uint8Array(s.tiles.length);
   const n = s.nations[nation];
   if (!n.alive) return out;
   const adj = adjacency(s.width, s.height);
+  const homePort = hasHomePort(s, nation, net);
+  const collect = (i: number, mode: number) => {
+    if (tileOwner(s, i) === nation && (out[i] === 0 || mode < out[i])) out[i] = mode;
+    for (const nb of adj[i]) if (tileOwner(s, nb) === nation && (out[nb] === 0 || mode < out[nb])) out[nb] = mode;
+  };
+  if (tileOwner(s, n.capitalTile) === nation) collect(n.capitalTile, 1);
   for (let i = 0; i < s.tiles.length; i++) {
-    if (!net[i]) continue;
-    out[i] = 1;
-    for (const nb of adj[i]) if (tileOwner(s, nb) === nation) out[nb] = 1;
+    const st = s.tiles[i].structure;
+    if (!st || tileOwner(s, i) !== nation) continue;
+    if (net[i]) collect(i, 1);
+    else if (st === 'hafen' && homePort) collect(i, 2);
   }
-  // Umland der Hauptstadt (Radius 1) ist immer angebunden – bereits durch net[capital] abgedeckt.
   return out;
 }
 
 export function transportCapacity(n: Nation): number {
   const perTrain = hasTech(n, 'lokomotive') ? 5 : 3;
   return BASE_TRANSPORT + n.trains * perTrain;
+}
+
+/** Laderaum der Handelsflotte (für Küstentransport und Außenhandel). */
+export function shipCapacity(n: Nation): number {
+  return n.merchantShips * (hasTech(n, 'dampfschiff') ? 6 : 4);
 }
 
 export function buildingCapacity(n: Nation, b: BuildingId): number {
@@ -130,18 +170,16 @@ export function buildingOutputMult(n: Nation, b: BuildingId): number {
 }
 
 export function laborTotal(n: Nation): number {
-  return n.workers + n.skilled * 2;
-}
-
-export function maxBuildPoints(n: Nation): number {
-  return 4 + Math.floor(n.skilled / 2) + (hasTech(n, 'telegraf') ? 1 : 0);
+  return n.workers + n.skilled * 2 + n.experts * 4;
 }
 
 export function unitAttack(n: Nation | null, t: UnitType): number {
   let a = UNITS[t].attack;
   if (n) {
     if (t === 'inf' && hasTech(n, 'hinterlader')) a += 1;
+    if (t === 'kav' && hasTech(n, 'reiterei')) a += 1;
     if (t === 'art' && hasTech(n, 'geschuetze')) a += 2;
+    if (t === 'art' && hasTech(n, 'schnellfeuer')) a += 2;
   }
   return a;
 }
@@ -151,16 +189,29 @@ export function unitDefense(n: Nation | null, t: UnitType): number {
   if (n) {
     if (t === 'inf' && hasTech(n, 'hinterlader')) d += 1;
     if (t === 'inf' && hasTech(n, 'mg')) d += 2;
+    if (t === 'art' && hasTech(n, 'schnellfeuer')) d += 1;
   }
   return d;
 }
 
+/** Aktuelle Generation (Bezeichnung) einer Einheitengattung. */
+export function unitName(n: Nation | null, t: UnitType): string {
+  const gens = UNIT_GENERATIONS[t];
+  let name = gens[0].name;
+  if (n) for (const g of gens) if (!g.tech || hasTech(n, g.tech)) name = g.name;
+  return name;
+}
+
+function supplyFactor(n: Nation | null): number {
+  return n && n.unsupplied ? UNSUPPLIED_FACTOR : 1;
+}
+
 export function armyAttack(n: Nation | null, u: Units): number {
-  return u.inf * unitAttack(n, 'inf') + u.kav * unitAttack(n, 'kav') + u.art * unitAttack(n, 'art');
+  return (u.inf * unitAttack(n, 'inf') + u.kav * unitAttack(n, 'kav') + u.art * unitAttack(n, 'art')) * supplyFactor(n);
 }
 
 export function armyDefense(n: Nation | null, u: Units): number {
-  return u.inf * unitDefense(n, 'inf') + u.kav * unitDefense(n, 'kav') + u.art * unitDefense(n, 'art');
+  return (u.inf * unitDefense(n, 'inf') + u.kav * unitDefense(n, 'kav') + u.art * unitDefense(n, 'art')) * supplyFactor(n);
 }
 
 /** Gesamtstärke aller Truppen einer Nation (für KI und Übersicht). */
@@ -218,21 +269,32 @@ export function landTileCount(s: GameState, nation: number): number {
   return c;
 }
 
-export function sellPrice(s: GameState, nation: number, g: GoodId): number {
-  const bonus = Math.min(3, tradeTreatyCount(s, nation)) * 0.02;
-  return Math.max(1, Math.round(s.market.price[g] * (0.9 + bonus)));
+/** Handelspreis zwischen Nationen */
+export function tradePrice(s: GameState, g: GoodId): number {
+  return Math.max(1, Math.round(s.market.price[g]));
 }
 
+/** Erlös beim Verkauf an den Weltmarkt (wenn keine Nation kauft) */
+export function sellPrice(s: GameState, nation: number, g: GoodId): number {
+  const bonus = Math.min(3, tradeTreatyCount(s, nation)) * 0.02;
+  return Math.max(1, Math.round(s.market.price[g] * (0.85 + bonus)));
+}
+
+/** Preis beim Einkauf vom Weltmarkt (wenn keine Nation liefert) */
 export function buyPrice(s: GameState, g: GoodId): number {
-  return Math.max(1, Math.round(s.market.price[g] * 1.1));
+  return Math.max(1, Math.round(s.market.price[g] * 1.15));
+}
+
+export function influenceOf(p: Province, nation: number): number {
+  return p.influence ? (p.influence[nation] ?? 0) : 0;
 }
 
 export function distanceToCapital(s: GameState, nation: number, tile: number): number {
   return hexDistance(s.width, s.nations[nation].capitalTile, tile);
 }
 
-/** Preis, um einen unabhängigen Kleinstaat per Anschlussvertrag zu erwerben. */
-export function provincePrice(s: GameState, p: Province): number {
+/** Preis, um einen unabhängigen Kleinstaat per Anschlussvertrag zu erwerben (Einfluss senkt ihn). */
+export function provincePrice(s: GameState, p: Province, nation = -1): number {
   let value = 250 + p.tiles.length * 35;
   for (const t of p.tiles) {
     if (s.tiles[t].gold) value += 120;
@@ -244,6 +306,7 @@ export function provincePrice(s: GameState, p: Province): number {
   const neutralsLeft = s.provinces.filter((q) => q.owner === -1).length;
   const total = s.provinces.length;
   value *= 1 + 0.8 * (1 - neutralsLeft / Math.max(1, total));
+  if (nation >= 0) value *= 1 - Math.min(100, influenceOf(p, nation)) / 200;
   return Math.round(value / 10) * 10;
 }
 

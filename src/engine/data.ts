@@ -1,4 +1,4 @@
-import type { BuildingId, GoodId, Stock, TerrainId, UnitType, Units } from './types';
+import type { BuildingId, CivType, GoodId, Stock, TerrainId, UnitType, Units } from './types';
 
 export const START_YEAR = 1850;
 
@@ -23,11 +23,15 @@ export const GOODS: Record<GoodId, GoodDef> = {
   tuch: { id: 'tuch', name: 'Tuch', basePrice: 24, color: '#8c5aa8', raw: false },
   maschinen: { id: 'maschinen', name: 'Maschinen', basePrice: 95, color: '#4a5f73', raw: false },
   waren: { id: 'waren', name: 'Waren', basePrice: 32, color: '#c9603a', raw: false },
+  erdoel: { id: 'erdoel', name: 'Erdöl', basePrice: 30, color: '#2a2622', raw: true },
+  konserven: { id: 'konserven', name: 'Konserven', basePrice: 22, color: '#9aa04a', food: true, raw: false },
+  ruestung: { id: 'ruestung', name: 'Rüstungsgüter', basePrice: 58, color: '#5a5f4a', raw: false },
 };
 
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
 export const RAW_GOODS = GOOD_IDS.filter((g) => GOODS[g].raw);
-export const FOOD_GOODS: GoodId[] = ['getreide', 'vieh'];
+/** Reihenfolge, in der Arbeiter essen (Konserven zuletzt – sie sind Heeresproviant) */
+export const FOOD_GOODS: GoodId[] = ['getreide', 'vieh', 'konserven'];
 
 export type TechCategory = 'agrar' | 'forst' | 'bergbau';
 
@@ -101,6 +105,15 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     capPerLevel: 2,
     description: 'Baut Maschinen für Ausbauten, Lokomotiven und Artillerie.',
   },
+  konservenfabrik: {
+    id: 'konservenfabrik',
+    name: 'Konservenfabrik',
+    inputs: { getreide: 1, vieh: 1 },
+    outputs: { konserven: 3 },
+    labor: 2,
+    capPerLevel: 2,
+    description: 'Verarbeitet Getreide und Vieh zu haltbaren Konserven – nahrhafter Proviant für Arbeiter und Heer.',
+  },
   manufaktur: {
     id: 'manufaktur',
     name: 'Warenmanufaktur',
@@ -108,7 +121,16 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     outputs: { waren: 2 },
     labor: 1,
     capPerLevel: 3,
-    description: 'Fertigt Konsumgüter. Waren locken neue Arbeiter an und sind ein begehrtes Exportgut.',
+    description: 'Fertigt Konsumgüter. Waren locken neue Arbeiter an, bilden Fachkräfte aus und sind ein begehrtes Exportgut.',
+  },
+  waffenfabrik: {
+    id: 'waffenfabrik',
+    name: 'Waffenfabrik',
+    inputs: { stahl: 1, tuch: 1 },
+    outputs: { ruestung: 1 },
+    labor: 2,
+    capPerLevel: 2,
+    description: 'Stellt Gewehre, Säbel und Uniformen her – die Ausrüstung für neue Regimenter.',
   },
 };
 
@@ -127,10 +149,69 @@ export interface UnitDef {
 }
 
 export const UNITS: Record<UnitType, UnitDef> = {
-  inf: { id: 'inf', name: 'Infanterie', plural: 'Infanterie', attack: 2, defense: 3, cost: { stahl: 1, tuch: 1 }, money: 40, upkeep: 2 },
-  kav: { id: 'kav', name: 'Kavallerie', plural: 'Kavallerie', attack: 3, defense: 2, cost: { stahl: 1, tuch: 1, vieh: 2 }, money: 60, upkeep: 3 },
-  art: { id: 'art', name: 'Artillerie', plural: 'Artillerie', attack: 4, defense: 2, cost: { stahl: 2, maschinen: 1, bauholz: 1 }, money: 90, upkeep: 4 },
+  inf: { id: 'inf', name: 'Infanterie', plural: 'Infanterie', attack: 2, defense: 3, cost: { ruestung: 1 }, money: 30, upkeep: 2 },
+  kav: { id: 'kav', name: 'Kavallerie', plural: 'Kavallerie', attack: 3, defense: 2, cost: { ruestung: 1, vieh: 2 }, money: 45, upkeep: 3 },
+  art: { id: 'art', name: 'Artillerie', plural: 'Artillerie', attack: 4, defense: 2, cost: { ruestung: 2, maschinen: 1 }, money: 70, upkeep: 4 },
 };
+
+/** Bezeichnungen der Einheiten je Entwicklungsstufe (Generation 1–3). */
+export const UNIT_GENERATIONS: Record<UnitType, Array<{ name: string; tech: string | null }>> = {
+  inf: [
+    { name: 'Linieninfanterie', tech: null },
+    { name: 'Jäger', tech: 'hinterlader' },
+    { name: 'Schützen', tech: 'mg' },
+  ],
+  kav: [
+    { name: 'Dragoner', tech: null },
+    { name: 'Husaren', tech: 'reiterei' },
+  ],
+  art: [
+    { name: 'Feldkanonen', tech: null },
+    { name: 'Gezogene Geschütze', tech: 'geschuetze' },
+    { name: 'Schnellfeuergeschütze', tech: 'schnellfeuer' },
+  ],
+};
+
+/** Jeweils 3 Einheiten verbrauchen eine Konserve Proviant pro Runde. */
+export const UNITS_PER_RATION = 3;
+/** Kampfkraft eines unversorgten Heeres */
+export const UNSUPPLIED_FACTOR = 0.8;
+
+export interface CivDef {
+  id: CivType;
+  name: string;
+  short: string;
+  cost: Partial<Stock>;
+  money: number;
+  description: string;
+}
+
+/** Fachkolonnen, die auf der Karte arbeiten. */
+export const CIVILIANS: Record<CivType, CivDef> = {
+  vermesser: { id: 'vermesser', name: 'Landvermesser', short: 'Vermesser', cost: { waren: 1 }, money: 80, description: 'Erkundet Hügel, Gebirge, Steppen und Sümpfe nach verborgenen Bodenschätzen (Gold, Erdöl, reiche Adern).' },
+  pioniere: { id: 'pioniere', name: 'Pionierkolonne', short: 'Pioniere', cost: { maschinen: 1, waren: 1 }, money: 150, description: 'Verlegt Bahnstrecken und baut Depots und Häfen, die die Rohstoffe der Umgebung einsammeln.' },
+  agrar: { id: 'agrar', name: 'Agrarkolonne', short: 'Agrar', cost: { waren: 1 }, money: 100, description: 'Baut Acker-, Weide- und Steppenland aus und legt mit Melioration Sümpfe trocken.' },
+  forst: { id: 'forst', name: 'Forstkolonne', short: 'Forst', cost: { waren: 1 }, money: 100, description: 'Erschließt Wälder für mehr Holz.' },
+  bergbau: { id: 'bergbau', name: 'Bergbaukolonne', short: 'Bergbau', cost: { maschinen: 1, waren: 1 }, money: 120, description: 'Treibt Kohle-, Erz- und Goldminen voran und bohrt nach Erdöl.' },
+};
+export const CIV_TYPES = Object.keys(CIVILIANS) as CivType[];
+/** Felder, die eine Kolonne pro Runde zurücklegt */
+export const CIV_MOVE = 6;
+export const CIV_UPKEEP = 2;
+
+export const DEPOT_COST: Partial<Stock> = { bauholz: 2, stahl: 1 };
+export const DEPOT_MONEY = 60;
+export const HAFEN_COST: Partial<Stock> = { bauholz: 3, stahl: 2 };
+export const HAFEN_MONEY = 120;
+
+export const SHIP_COST: Partial<Stock> = { bauholz: 2, stahl: 1, maschinen: 1 };
+export const SHIP_MONEY = 100;
+/** Handel ohne eigene Schiffe (fremde Frachter) */
+export const BASE_TRADE = 10;
+
+export const LEGATION_COST = [0, 400, 800];
+export const MINOR_LEGATION_COST = 250;
+export const AID_COST = 150;
 
 export const UNIT_TYPES: UnitType[] = ['inf', 'kav', 'art'];
 
@@ -149,15 +230,20 @@ export const TECHS: TechDef[] = [
   { id: 'webstuhl', name: 'Mechanischer Webstuhl', year: 1853, cost: 500, description: 'Weberei liefert doppelt so viel Tuch je Wolle.' },
   { id: 'dampfsaege', name: 'Dampfsäge', year: 1854, cost: 500, description: 'Sägewerk liefert doppelt so viel Bauholz; Wälder bis Stufe 3.' },
   { id: 'melioration', name: 'Melioration', year: 1855, cost: 400, description: 'Sümpfe können zu Ackerland trockengelegt werden.' },
-  { id: 'telegraf', name: 'Telegraf', year: 1857, cost: 500, description: 'Bessere Diplomatie: Verträge werden leichter angenommen. +1 Baupunkt.' },
+  { id: 'dampfschiff', name: 'Dampfschifffahrt', year: 1856, cost: 600, description: 'Handelsschiffe befördern 6 statt 4 Einheiten.' },
+  { id: 'telegraf', name: 'Telegraf', year: 1857, cost: 500, description: 'Bessere Diplomatie: Verträge werden leichter angenommen, Gesandtschaften gewinnen schneller Einfluss.' },
+  { id: 'reiterei', name: 'Leichte Reiterei', year: 1858, cost: 600, description: 'Kavallerie wird zu Husaren: Angriff +1.' },
+  { id: 'polytechnikum', name: 'Polytechnikum', year: 1859, cost: 700, description: 'Facharbeiter können zu Meistern (4 Arbeitskraft) ausgebildet werden.' },
   { id: 'bessemer', name: 'Bessemer-Verfahren', year: 1858, cost: 900, description: 'Stahlwerk liefert doppelt so viel Stahl.' },
-  { id: 'hinterlader', name: 'Hinterladergewehr', year: 1860, cost: 800, description: 'Infanterie: Angriff +1, Verteidigung +1.' },
+  { id: 'hinterlader', name: 'Hinterladergewehr', year: 1860, cost: 800, description: 'Infanterie wird zu Jägern: Angriff +1, Verteidigung +1.' },
   { id: 'lokomotive', name: 'Schwere Lokomotiven', year: 1862, cost: 700, description: 'Jeder Güterzug befördert 5 statt 3 Einheiten.' },
   { id: 'geschuetze', name: 'Gezogene Geschütze', year: 1865, cost: 900, description: 'Artillerie: Angriff +2.' },
+  { id: 'oelbohrung', name: 'Ölbohrung', year: 1866, cost: 700, description: 'Bergbaukolonnen können auf erkundeten Ölfeldern Bohrtürme errichten.' },
   { id: 'dynamit', name: 'Dynamit', year: 1867, cost: 800, description: 'Kohle- und Erzminen bis Stufe 3 ausbaubar.' },
   { id: 'kunstduenger', name: 'Kunstdünger', year: 1870, cost: 800, description: 'Acker-, Weide- und Steppenfelder bis Stufe 3 ausbaubar.' },
   { id: 'elektrizitaet', name: 'Elektrizität', year: 1880, cost: 1500, description: 'Alle Betriebe: Kapazität +50 %.' },
-  { id: 'mg', name: 'Maschinengewehr', year: 1885, cost: 1200, description: 'Infanterie: Verteidigung +2.' },
+  { id: 'mg', name: 'Maschinengewehr', year: 1885, cost: 1200, description: 'Infanterie wird zu Schützen: Verteidigung +2.' },
+  { id: 'schnellfeuer', name: 'Schnellfeuergeschütze', year: 1888, cost: 1300, description: 'Artillerie: Angriff +2, Verteidigung +1.' },
 ];
 
 export const TECH_BY_ID: Record<string, TechDef> = Object.fromEntries(TECHS.map((t) => [t.id, t]));
@@ -189,7 +275,7 @@ export const MAP_SIZES = {
 export const DIFFICULTY_NAMES = ['Leicht', 'Normal', 'Schwer'];
 
 /** Basistransportkapazität ohne Güterzüge */
-export const BASE_TRANSPORT = 8;
+export const BASE_TRANSPORT = 10;
 export const TRAIN_COST: Partial<Stock> = { stahl: 1, maschinen: 1 };
 export const TRAIN_MONEY = 60;
 
@@ -198,7 +284,10 @@ export const MAX_TILE_LEVEL = 3;
 export const GOLD_VALUE = 45;
 
 export function emptyStock(): Stock {
-  return { getreide: 0, vieh: 0, holz: 0, kohle: 0, erz: 0, wolle: 0, bauholz: 0, stahl: 0, tuch: 0, maschinen: 0, waren: 0 };
+  return {
+    getreide: 0, vieh: 0, holz: 0, kohle: 0, erz: 0, wolle: 0, bauholz: 0, stahl: 0, tuch: 0, maschinen: 0, waren: 0,
+    erdoel: 0, konserven: 0, ruestung: 0,
+  };
 }
 
 export function emptyUnits(): Units {

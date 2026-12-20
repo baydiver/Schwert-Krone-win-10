@@ -28,7 +28,6 @@ function richen(s: GameState, n = 0): void {
   const nat = s.nations[n];
   nat.treasury = 100000;
   for (const g of Object.keys(nat.stock) as Array<keyof typeof nat.stock>) nat.stock[g] = 100;
-  nat.buildPoints = 50;
 }
 
 describe('Eisenbahn', () => {
@@ -182,6 +181,8 @@ describe('Diplomatie', () => {
     richen(s);
     const target = s.provinces.find((p) => p.owner === -1 && p.neighbors.some((q) => s.provinces[q].owner === 0));
     if (!target) return;
+    expect(acquireCheck(s, 0, target.id).ok).toBe(false); // ohne Einfluss
+    target.influence![0] = 60;
     expect(acquireCheck(s, 0, target.id).ok).toBe(true);
     expect(acquireProvince(s, 0, target.id).ok).toBe(true);
     expect(target.owner).toBe(0);

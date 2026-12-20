@@ -2,21 +2,19 @@ import {
   acquireCheck,
   acquireProvince,
   buildFort,
-  buildRail,
+  buildShip,
+  buildShipCheck,
   buildTrain,
   buyTech,
   canAfford,
-  developCheck,
-  developTile,
-  drainCheck,
-  drainSwamp,
   orderMove,
-  railCheck,
   railCost,
   recruitUnit,
   recruitUnitCheck,
   recruitWorker,
   recruitWorkerCheck,
+  trainExpert,
+  trainExpertCheck,
   trainSkilled,
   trainSkilledCheck,
   TRAIN,
@@ -25,25 +23,44 @@ import {
   upgradeCost,
   fortCost,
 } from './actions';
-import { BUILDINGS, BUILDING_IDS, GOODS, GOOD_IDS, TECHS, TERRAINS, unitCount, yearOf } from './data';
-import { aiAccepts, addTreaty, declareWar, makePeace, proposalAllowed, TREATY_THRESHOLD } from './diplomacy';
-import { foodNeed, plannedProduction, rawProduction } from './economy';
-import { adjacency } from './hex';
+import { BUILDINGS, BUILDING_IDS, CIV_TYPES, GOODS, GOOD_IDS, LEGATION_COST, MINOR_LEGATION_COST, TECHS, unitCount, yearOf } from './data';
+import { civiliansOf, civilianCost, jobOptions, orderJob, railPlan, recruitCivilian, recruitCivilianCheck } from './civilians';
+import {
+  aiAccepts,
+  addTreaty,
+  declareWar,
+  legationCheck,
+  makePeace,
+  minorLegationCheck,
+  openLegation,
+  openMinorLegation,
+  proposalAllowed,
+  sendAid,
+  aidCheck,
+  TREATY_THRESHOLD,
+} from './diplomacy';
+import { foodNeed, plannedProduction, rationNeed, rawProduction } from './economy';
+import { adjacency, hexDistance } from './hex';
 import { canAttack, provinceDefensePower } from './military';
 import type { Rng } from './rng';
-import type { GameState, GoodId, Nation, ProposalType, Stock, TreatyType, Units } from './types';
+import type { Civilian, CivType, GameState, GoodId, JobKind, Nation, ProposalType, Stock, TreatyType, Units } from './types';
 import {
   armyAttack,
   availableUnits,
   buildingCapacity,
+  buildingOutputMult,
   buyPrice,
   connectedTiles,
+  hasHomePort,
   hasTreaty,
+  influenceOf,
   isAtWar,
+  isCoastal,
   maxTileLevel,
   militaryStrength,
   provincePrice,
   railNetwork,
+  tileCategory,
   tileOwner,
   tileYield,
   totalUnits,
@@ -55,32 +72,59 @@ const TECH_PRIORITY = [
   'forstwirtschaft',
   'webstuhl',
   'dampfsaege',
+  'dampfschiff',
   'bessemer',
+  'polytechnikum',
   'lokomotive',
   'hinterlader',
   'telegraf',
+  'reiterei',
   'melioration',
   'geschuetze',
+  'oelbohrung',
   'dynamit',
   'kunstduenger',
   'elektrizitaet',
   'mg',
+  'schnellfeuer',
 ];
 
-function reserve(s: GameState, n: Nation): number {
+function baseReserve(s: GameState, n: Nation): number {
   const atWar = s.nations.some((o) => o.id !== n.id && s.war[n.id][o.id]);
   return 200 + (atWar ? 200 : 0) + yearOf(s.turn) - 1850;
+}
+
+/** Nächste Erfindung, auf die die KI spart. */
+function nextTech(s: GameState, n: Nation): (typeof TECHS)[number] | null {
+  const year = yearOf(s.turn);
+  for (const id of techOrder(n)) {
+    if (n.techs.includes(id)) continue;
+    const t = TECHS.find((x) => x.id === id)!;
+    if (t.year <= year) return t;
+  }
+  return null;
+}
+
+function techOrder(n: Nation): string[] {
+  return n.ai.aggression > 0.7 ? ['hinterlader', ...TECH_PRIORITY] : TECH_PRIORITY;
+}
+
+/** Rücklage: Grundreserve plus ein Großteil der nächsten Erfindung (außer im Krieg). */
+function reserve(s: GameState, n: Nation): number {
+  const atWar = s.nations.some((o) => o.id !== n.id && s.war[n.id][o.id]);
+  const t = nextTech(s, n);
+  return baseReserve(s, n) + (t && !atWar ? Math.round(t.cost * 0.7) : 0);
 }
 
 export function runAi(s: GameState, nation: number, rng: Rng): void {
   const n = s.nations[nation];
   if (!n.alive) return;
-  aiDiplomacy(s, n, rng);
   aiResearch(s, n);
+  aiDiplomacy(s, n, rng);
   aiIndustry(s, n);
   aiTransport(s, n);
-  aiRails(s, n);
-  aiDevelop(s, n);
+  aiCivilians(s, n);
+  aiShips(s, n);
   aiMilitary(s, n, rng);
   aiExpansion(s, n, rng);
   aiTrade(s, n);
@@ -89,17 +133,9 @@ export function runAi(s: GameState, nation: number, rng: Rng): void {
 // ---------------- Forschung ----------------
 
 function aiResearch(s: GameState, n: Nation): void {
-  const year = yearOf(s.turn);
-  const order = n.ai.aggression > 0.7 ? ['hinterlader', ...TECH_PRIORITY] : TECH_PRIORITY;
-  for (const id of order) {
-    if (n.techs.includes(id)) continue;
-    const t = TECHS.find((x) => x.id === id)!;
-    if (t.year > year) continue;
-    if (n.treasury - t.cost > reserve(s, n) + 150) {
-      buyTech(s, n.id, id);
-    }
-    return; // höchstens eine Erfindung pro Runde, und nicht über teure hinwegspringen
-  }
+  // höchstens eine Erfindung pro Runde, in fester Reihenfolge
+  const t = nextTech(s, n);
+  if (t && n.treasury - t.cost > baseReserve(s, n) + 100) buyTech(s, n.id, t.id);
 }
 
 // ---------------- Transport ----------------
@@ -115,14 +151,13 @@ function aiTransport(s: GameState, n: Nation): void {
     const useful = cut('kohle') + cut('erz') + cut('holz') + cut('wolle') + (foodShort ? cut('getreide') + cut('vieh') : 0);
     const rich = n.treasury > reserve(s, n) + 1500;
     if (useful <= 0 && !rich) return;
-    if (n.stock.stahl < 4 && !rich) return;
     if (n.treasury - TRAIN.money < reserve(s, n) * 0.5) return;
     if (!canAfford(n, TRAIN)) return;
     buildTrain(s, n.id);
   }
 }
 
-// ---------------- Eisenbahn ----------------
+// ---------------- Kolonnen ----------------
 
 function tileValue(s: GameState, tile: number, foodShort: boolean): number {
   const y = tileYield(s, tile);
@@ -134,113 +169,204 @@ function tileValue(s: GameState, tile: number, foodShort: boolean): number {
   return v * y.amount;
 }
 
-function aiRails(s: GameState, n: Nation): void {
-  const adj = adjacency(s.width, s.height);
-  const foodShort = foodBalance(s, n) < 1;
-  let guard = 0;
-  while (n.buildPoints > 0 && guard++ < 6) {
-    if (n.treasury < reserve(s, n) * 0.6) return;
-    const net = railNetwork(s, n.id);
-    const conn = connectedTiles(s, n.id, net);
-    // Kandidaten direkt am Netz
-    let best = -1;
-    let bestScore = 0;
-    for (let i = 0; i < s.tiles.length; i++) {
-      if (s.tiles[i].rail || net[i] || tileOwner(s, i) !== n.id || s.tiles[i].terrain === 'wasser') continue;
-      if (!adj[i].some((nb) => net[nb])) continue;
-      let gain = 0;
-      for (const t of [i, ...adj[i]]) if (!conn[t] && tileOwner(s, t) === n.id) gain += tileValue(s, t, foodShort);
-      const c = railCost(s, i);
-      const score = gain / (c.money / 20);
-      if (score > bestScore) {
-        bestScore = score;
-        best = i;
-      }
-    }
-    if (best < 0) best = railTowardsUnconnected(s, n, net, conn);
-    if (best < 0) return;
-    const check = railCheck(s, n.id, best, net);
-    if (!check.ok) return;
-    buildRail(s, n.id, best);
-  }
-}
-
-/** Erster Schritt eines Pfades vom Netz zu den nächsten nicht angebundenen Rohstofffeldern. */
-function railTowardsUnconnected(s: GameState, n: Nation, net: Uint8Array, conn: Uint8Array): number {
-  const adj = adjacency(s.width, s.height);
-  const prev = new Int32Array(s.tiles.length).fill(-2);
-  const queue: number[] = [];
-  for (let i = 0; i < s.tiles.length; i++) if (net[i]) {
-    prev[i] = -1;
-    queue.push(i);
-  }
-  let head = 0;
-  while (head < queue.length) {
-    const cur = queue[head++];
-    if (!net[cur] && !conn[cur] && tileYield(s, cur)) {
-      // zurückverfolgen bis zum ersten Feld außerhalb des Netzes
-      let step = cur;
-      while (prev[step] >= 0 && !net[prev[step]]) step = prev[step];
-      return step;
-    }
-    for (const nb of adj[cur]) {
-      if (prev[nb] !== -2 || tileOwner(s, nb) !== n.id || s.tiles[nb].terrain === 'wasser') continue;
-      prev[nb] = cur;
-      queue.push(nb);
-    }
-  }
-  return -1;
-}
-
-// ---------------- Feldausbau ----------------
-
 function foodBalance(s: GameState, n: Nation): number {
   const raw = rawProduction(s, n.id);
   return (raw.delivered.getreide ?? 0) + (raw.delivered.vieh ?? 0) - foodNeed(n);
 }
 
-function aiDevelop(s: GameState, n: Nation): void {
-  let guard = 0;
-  while (n.buildPoints > 0 && guard++ < 6) {
-    if (n.treasury < reserve(s, n) * 0.7) return;
-    const raw = rawProduction(s, n.id);
-    const conn = connectedTiles(s, n.id);
-    const foodShort = foodBalance(s, n) < 2;
-    const transportTight = raw.total >= raw.capacity;
-    let best = -1;
-    let bestScore = 0;
-    for (const p of s.provinces) {
-      if (p.owner !== n.id) continue;
-      for (const t of p.tiles) {
-        if (!conn[t]) continue;
-        if (s.tiles[t].terrain === 'sumpf' && drainCheck(s, n.id, t).ok) {
-          if (0.8 > bestScore) {
-            bestScore = 0.8;
-            best = t;
-          }
-          continue;
-        }
-        const y = tileYield(s, t);
-        if (!y) continue;
-        const cat = s.tiles[t].gold ? 'bergbau' : TERRAINS[s.tiles[t].terrain].category;
-        if (s.tiles[t].level >= maxTileLevel(n, cat)) continue;
-        let score = y.good === 'gold' ? 5 : GOODS[y.good].basePrice / 10;
-        if (y.good !== 'gold' && GOODS[y.good].food && foodShort) score *= 3;
-        if (transportTight && y.good !== 'gold') score *= 0.5;
-        if (score > bestScore) {
-          bestScore = score;
-          best = t;
+const SURVEYABLE = new Set(['huegel', 'gebirge', 'steppe', 'sumpf']);
+
+interface JobChoice {
+  tile: number;
+  kind: JobKind;
+}
+
+function ownTiles(s: GameState, n: Nation): number[] {
+  const out: number[] = [];
+  for (const p of s.provinces) if (p.owner === n.id) out.push(...p.tiles);
+  return out;
+}
+
+function chooseJob(
+  s: GameState,
+  n: Nation,
+  civ: Civilian,
+  ctx: { conn: Uint8Array; net: Uint8Array; foodShort: boolean; claimed: Set<number>; tiles: number[] },
+): JobChoice | null {
+  const adj = adjacency(s.width, s.height);
+  const { conn, net, foodShort, claimed, tiles } = ctx;
+  const valid = (c: JobChoice | null): JobChoice | null => {
+    if (!c) return null;
+    const opt = jobOptions(s, civ, c.tile).find((o) => o.kind === c.kind);
+    return opt && opt.check.ok ? c : null;
+  };
+  switch (civ.type) {
+    case 'vermesser': {
+      const cands = tiles
+        .filter((t) => !s.tiles[t].surveyed && SURVEYABLE.has(s.tiles[t].terrain) && !claimed.has(t) && t !== n.capitalTile)
+        .sort((a, b) => hexDistance(s.width, civ.tile, a) - hexDistance(s.width, civ.tile, b));
+      for (const t of cands.slice(0, 4)) {
+        const c = valid({ tile: t, kind: 'erkunden' });
+        if (c) return c;
+      }
+      return null;
+    }
+    case 'pioniere': {
+      // a) Depot an einer Strecke, die viele nicht angebundene Felder erreicht
+      let best: JobChoice | null = null;
+      let bestScore = 2;
+      for (const t of tiles) {
+        if (!net[t] || s.tiles[t].structure || t === n.capitalTile || claimed.has(t)) continue;
+        let gain = 0;
+        for (const x of [t, ...adj[t]]) if (!conn[x] && tileOwner(s, x) === n.id) gain += tileValue(s, x, foodShort);
+        if (gain > bestScore) {
+          bestScore = gain;
+          best = { tile: t, kind: 'depot' };
         }
       }
+      if (valid(best)) return best;
+      // b) Bahnstrecke zu einem lohnenden, noch nicht angebundenen Gebiet
+      best = null;
+      bestScore = 0;
+      for (const t of tiles) {
+        if (conn[t] || s.tiles[t].rail || claimed.has(t) || !tileYield(s, t)) continue;
+        let cluster = 0;
+        for (const x of [t, ...adj[t]]) if (!conn[x] && tileOwner(s, x) === n.id) cluster += tileValue(s, x, foodShort);
+        const plan = railPlan(s, n.id, t);
+        if (!plan || plan.length === 0 || plan.length > 7) continue;
+        const score = cluster / (plan.length + 1);
+        if (score > bestScore) {
+          bestScore = score;
+          best = { tile: t, kind: 'bahn' };
+        }
+      }
+      if (valid(best)) return best;
+      // c) Heimathafen für die Handelsflotte, falls die Hauptstadt nicht an der Küste liegt
+      if (!hasHomePort(s, n.id, net)) {
+        const coastOnNet = tiles.find((t) => net[t] && t !== n.capitalTile && !s.tiles[t].structure && isCoastal(s, t) && !claimed.has(t));
+        if (coastOnNet !== undefined) {
+          const c = valid({ tile: coastOnNet, kind: 'hafen' });
+          if (c) return c;
+        }
+        let bestCoast = -1;
+        let bestLen = 6;
+        for (const t of tiles) {
+          if (!isCoastal(s, t) || claimed.has(t) || s.tiles[t].structure) continue;
+          const plan = railPlan(s, n.id, t);
+          if (plan && plan.length > 0 && plan.length < bestLen) {
+            bestLen = plan.length;
+            bestCoast = t;
+          }
+        }
+        if (bestCoast >= 0) {
+          const c = valid({ tile: bestCoast, kind: 'bahn' });
+          if (c) return c;
+        }
+      }
+      // d) Hafen in Gebieten ohne Bahnverbindung
+      if (hasHomePort(s, n.id, net)) {
+        best = null;
+        bestScore = 3;
+        for (const t of tiles) {
+          if (conn[t] || s.tiles[t].structure || claimed.has(t) || !isCoastal(s, t)) continue;
+          if (railPlan(s, n.id, t)) continue;
+          let cluster = 0;
+          for (const x of [t, ...adj[t]]) if (!conn[x] && tileOwner(s, x) === n.id) cluster += tileValue(s, x, foodShort);
+          if (cluster > bestScore) {
+            bestScore = cluster;
+            best = { tile: t, kind: 'hafen' };
+          }
+        }
+        if (valid(best)) return best;
+      }
+      return null;
     }
-    if (best < 0) return;
-    if (s.tiles[best].terrain === 'sumpf') {
-      if (!drainSwamp(s, n.id, best).ok) return;
-      continue;
+    default: {
+      const wanted = civ.type === 'agrar' ? 'agrar' : civ.type === 'forst' ? 'forst' : 'bergbau';
+      let best: JobChoice | null = null;
+      let bestScore = 0;
+      for (const t of tiles) {
+        if (claimed.has(t) || t === n.capitalTile) continue;
+        const tile = s.tiles[t];
+        let score = 0;
+        let kind: JobKind = 'ausbau';
+        if (civ.type === 'agrar' && tile.terrain === 'sumpf') {
+          if (!n.techs.includes('melioration')) continue;
+          score = 0.9;
+          kind = 'trockenlegen';
+        } else if (civ.type === 'bergbau' && tile.oil && !tile.well) {
+          if (!n.techs.includes('oelbohrung')) continue;
+          score = 6;
+        } else {
+          if (tileCategory(s, t) !== wanted) continue;
+          const y = tileYield(s, t);
+          if (!y) continue;
+          if (tile.level >= maxTileLevel(n, tileCategory(s, t))) continue;
+          score = y.good === 'gold' ? 5 : GOODS[y.good].basePrice / 10;
+          if (y.good !== 'gold' && GOODS[y.good].food && foodShort) score *= 3;
+        }
+        if (!conn[t]) score *= 0.25;
+        score /= 1 + hexDistance(s.width, civ.tile, t) / 12;
+        if (score > bestScore) {
+          bestScore = score;
+          best = { tile: t, kind };
+        }
+      }
+      return valid(best);
     }
-    if (!developCheck(s, n.id, best).ok) return;
-    developTile(s, n.id, best);
   }
+}
+
+function aiCivilians(s: GameState, n: Nation): void {
+  const res = reserve(s, n);
+  const net = railNetwork(s, n.id);
+  const conn = connectedTiles(s, n.id, net);
+  const foodShort = foodBalance(s, n) < 2;
+  const mine = civiliansOf(s, n.id);
+  const claimed = new Set<number>();
+  for (const c of mine) if (c.job) claimed.add(c.job.target);
+  const tiles = ownTiles(s, n);
+  for (const civ of mine) {
+    if (civ.job) continue;
+    if (n.treasury < res * 0.5) break;
+    const choice = chooseJob(s, n, civ, { conn, net, foodShort, claimed, tiles });
+    if (!choice) continue;
+    if (orderJob(s, n.id, civ.id, choice.tile, choice.kind).ok) claimed.add(choice.tile);
+  }
+  // Fehlende Kolonnen aufstellen (höchstens eine pro Runde)
+  const provinces = s.provinces.filter((p) => p.owner === n.id).length;
+  const unsurveyed = tiles.some((t) => !s.tiles[t].surveyed && SURVEYABLE.has(s.tiles[t].terrain));
+  const desired: Record<CivType, number> = {
+    vermesser: unsurveyed ? 1 : 0,
+    pioniere: 2 + (provinces > 8 ? 1 : 0),
+    agrar: 1 + (foodShort ? 1 : 0),
+    forst: 1,
+    bergbau: 1 + (provinces > 8 ? 1 : 0),
+  };
+  for (const type of CIV_TYPES) {
+    const ofType = mine.filter((c) => c.type === type);
+    if (ofType.length >= desired[type]) continue;
+    // Solange eine Kolonne dieses Typs untätig ist oder auf Material wartet, keine neue
+    if (ofType.some((c) => !c.job || !c.job.paid)) continue;
+    const cost = civilianCost(type);
+    if (n.treasury - cost.money < res + 200) break;
+    if (recruitCivilianCheck(s, n.id, type).ok) {
+      recruitCivilian(s, n.id, type);
+      break;
+    }
+  }
+}
+
+function aiShips(s: GameState, n: Nation): void {
+  const r = n.report;
+  if (!r) return;
+  const provinces = s.provinces.filter((p) => p.owner === n.id).length;
+  if (n.merchantShips >= 4 + Math.floor(provinces / 2)) return;
+  let surplus = 0;
+  for (const g of GOOD_IDS) surplus += n.sell[g] ?? 0;
+  const tight = r.tradeVolume >= r.tradeCapacity - 2 || r.seaLost > 0 || surplus > r.tradeCapacity;
+  if (!tight || n.treasury < reserve(s, n) + 250) return;
+  if (buildShipCheck(s, n.id).ok) buildShip(s, n.id);
 }
 
 // ---------------- Industrie & Arbeitskräfte ----------------
@@ -253,6 +379,8 @@ function projectedStock(s: GameState, n: Nation): Stock {
 }
 
 const VALUE_WEIGHT: Record<string, number> = {
+  konservenfabrik: 1.1,
+  waffenfabrik: 1.2,
   maschinenfabrik: 1.4,
   stahlwerk: 1.3,
   manufaktur: 1.15,
@@ -290,6 +418,9 @@ function aiIndustry(s: GameState, n: Nation): void {
     if (n.stock.waren >= 3 && n.treasury > res + 250 && n.skilled < n.workers * 0.7 && trainSkilledCheck(n).ok) {
       trainSkilled(s, n.id);
     }
+    if (n.skilled >= 2 && n.stock.waren >= 5 && n.treasury > res + 400 && trainExpertCheck(n).ok) {
+      trainExpert(s, n.id);
+    }
     st = projectedStock(s, n);
     plan = plannedProduction(n, st);
   }
@@ -322,6 +453,57 @@ function aiIndustry(s: GameState, n: Nation): void {
     const free = n.workers + n.skilled * 2 - plan.laborUsed;
     if (free < BUILDINGS[c.b].labor * BUILDINGS[c.b].capPerLevel) recruit(2);
   }
+  reserveMaterials(s, n, list);
+}
+
+/**
+ * Bauholz und Stahl für wartende Kolonnen-Aufträge und Güterzüge zurückhalten:
+ * nachgelagerte Betriebe werden gedrosselt, Fehlendes kommt auf die Einkaufsliste.
+ */
+function reserveMaterials(s: GameState, n: Nation, list: Partial<Stock>): void {
+  const need: Partial<Stock> = {};
+  const addNeed = (goods: Partial<Stock>) => {
+    for (const [g, q] of Object.entries(goods) as Array<[GoodId, number]>) need[g] = (need[g] ?? 0) + q;
+  };
+  for (const c of civiliansOf(s, n.id)) {
+    if (!c.job || c.job.paid) continue;
+    const tile = c.job.kind === 'bahn' ? c.job.path![0] : c.job.target;
+    const opt = jobOptions(s, c, tile).find((o) => o.kind === c.job!.kind);
+    if (c.job.kind === 'bahn') addNeed(railCost(s, tile).goods);
+    else if (opt) addNeed(opt.cost.goods);
+  }
+  const raw = rawProduction(s, n.id);
+  if (raw.total - raw.seaRaw > raw.capacity) addNeed(TRAIN.goods);
+  const army = unitCount(totalUnits(s, n.id));
+  if (army < desiredArmy(s, n)) addNeed({ ruestung: 2 });
+  if (Object.keys(need).length === 0) return;
+
+  // Vorschau: was nach Sägewerk, Stahlwerk und Weberei vorhanden ist
+  const st = projectedStock(s, n);
+  for (const b of ['saegewerk', 'stahlwerk', 'weberei'] as const) {
+    const def = BUILDINGS[b];
+    const amount = Math.min(
+      buildingCapacity(n, b),
+      ...(Object.entries(def.inputs) as Array<[GoodId, number]>).map(([g, q]) => Math.floor(st[g] / q)),
+    );
+    for (const [g, q] of Object.entries(def.inputs) as Array<[GoodId, number]>) st[g] -= q * amount;
+    for (const [g, q] of Object.entries(def.outputs) as Array<[GoodId, number]>) st[g] += q * amount * buildingOutputMult(n, b);
+  }
+  for (const b of ['waffenfabrik', 'maschinenfabrik', 'manufaktur'] as const) {
+    const def = BUILDINGS[b];
+    let allowed = buildingCapacity(n, b);
+    for (const [g, q] of Object.entries(def.inputs) as Array<[GoodId, number]>) {
+      allowed = Math.min(allowed, Math.floor(Math.max(0, st[g] - (need[g] ?? 0)) / q));
+    }
+    // Maschinen und Rüstung selbst sind ebenfalls Bedarf – dann nicht drosseln
+    const outputs = Object.keys(def.outputs) as GoodId[];
+    if (outputs.some((g) => (need[g] ?? 0) > n.stock[g])) allowed = buildingCapacity(n, b);
+    n.production[b] = allowed;
+    for (const [g, q] of Object.entries(def.inputs) as Array<[GoodId, number]>) st[g] -= q * allowed;
+  }
+  for (const [g, q] of Object.entries(need) as Array<[GoodId, number]>) {
+    if (st[g] < q) list[g] = Math.max(list[g] ?? 0, q - Math.max(0, st[g]));
+  }
 }
 
 // ---------------- Handel ----------------
@@ -330,18 +512,22 @@ function aiTrade(s: GameState, n: Nation): void {
   n.buy = {};
   n.sell = {};
   const atWar = s.nations.some((o) => o.id !== n.id && s.war[n.id][o.id]);
+  const rations = rationNeed(s, n.id);
   const keep: Stock = {
-    getreide: foodNeed(n) * 2,
-    vieh: 4,
+    getreide: foodNeed(n) * 2 + buildingCapacity(n, 'konservenfabrik'),
+    vieh: 4 + buildingCapacity(n, 'konservenfabrik'),
     holz: buildingCapacity(n, 'saegewerk'),
     kohle: buildingCapacity(n, 'stahlwerk'),
     erz: buildingCapacity(n, 'stahlwerk'),
     wolle: buildingCapacity(n, 'weberei'),
     bauholz: 10,
     stahl: atWar ? 14 : 10,
-    tuch: atWar ? 8 : 5,
+    tuch: atWar ? 8 : 6,
     maschinen: 4,
-    waren: 5,
+    waren: 6,
+    erdoel: 0,
+    konserven: rations * 3 + 4,
+    ruestung: atWar ? 10 : 5,
   };
   const raw = rawProduction(s, n.id);
   for (const g of GOOD_IDS) {
@@ -386,6 +572,30 @@ function aiTrade(s: GameState, n: Nation): void {
         st[g] += amount;
       }
     }
+  }
+  fitTradeToCapacity(s, n);
+}
+
+/** Bei knappem Laderaum: Einkäufe zuerst, dann die wertvollsten Verkäufe. */
+function fitTradeToCapacity(s: GameState, n: Nation): void {
+  const cap = n.report?.tradeCapacity ?? 0;
+  if (cap <= 0) return;
+  let used = 0;
+  const buys = GOOD_IDS.filter((g) => (n.buy[g] ?? 0) > 0).sort((a, b) => GOODS[b].basePrice - GOODS[a].basePrice);
+  for (const g of buys) {
+    const want = n.buy[g]!;
+    const take = Math.min(want, Math.max(0, Math.floor(cap * 0.6) - used));
+    if (take <= 0) delete n.buy[g];
+    else n.buy[g] = take;
+    used += take;
+  }
+  const sells = GOOD_IDS.filter((g) => (n.sell[g] ?? 0) > 0).sort((a, b) => s.market.price[b] - s.market.price[a]);
+  for (const g of sells) {
+    const want = Math.min(n.sell[g]!, n.stock[g]);
+    const take = Math.min(want, Math.max(0, cap - used));
+    if (take <= 0) delete n.sell[g];
+    else n.sell[g] = take;
+    used += take;
   }
 }
 
@@ -534,13 +744,44 @@ function aiMilitary(s: GameState, n: Nation, rng: Rng): void {
 // ---------------- Kleinstaaten erwerben ----------------
 
 function aiExpansion(s: GameState, n: Nation, rng: Rng): void {
+  const res = reserve(s, n);
+  // Gesandtschaften in benachbarten Kleinstaaten
+  if (n.minorLegations.length < 2 + Math.round(n.ai.greed * 2) && n.treasury > res + MINOR_LEGATION_COST + 300 && rng.chance(0.3 + n.ai.greed * 0.4)) {
+    const neighbors = new Set<number>();
+    for (const p of s.provinces) if (p.owner === n.id) for (const q of p.neighbors) if (s.provinces[q].owner === -1) neighbors.add(q);
+    const pick = [...neighbors].filter((q) => minorLegationCheck(s, n.id, q).ok).sort((a, b) => s.provinces[b].tiles.length - s.provinces[a].tiles.length)[0];
+    if (pick !== undefined) openMinorLegation(s, n.id, pick);
+  }
+  // Entwicklungshilfe, wenn ein Anschluss in Reichweite ist
+  for (const q of n.minorLegations) {
+    const p = s.provinces[q];
+    if (influenceOf(p, n.id) >= 75 && n.treasury > res + 400 && aidCheck(s, n.id, q).ok) sendAid(s, n.id, q);
+  }
   if (!rng.chance(0.15 + n.ai.greed * 0.25)) return;
   const options = s.provinces
     .filter((p) => p.owner === -1 && acquireCheck(s, n.id, p.id).ok)
-    .map((p) => ({ p, price: provincePrice(s, p) }))
-    .filter((o) => n.treasury - o.price > reserve(s, n) + 150)
+    .map((p) => ({ p, price: provincePrice(s, p, n.id) }))
+    .filter((o) => n.treasury - o.price > res + 150)
     .sort((a, b) => a.price / a.p.tiles.length - b.price / b.p.tiles.length);
   if (options.length) acquireProvince(s, n.id, options[0].p.id);
+}
+
+/** Gesandtschaften und Botschaften bei anderen Großmächten. */
+function aiLegations(s: GameState, n: Nation, rng: Rng): void {
+  const res = reserve(s, n);
+  if (!rng.chance(0.35)) return;
+  const others = s.nations.filter((o) => o.alive && o.id !== n.id && !s.war[n.id][o.id]);
+  // Erst Gesandtschaften bei Nachbarn und Partnern, später Botschaften
+  const candidates = others
+    .filter((o) => legationCheck(s, n.id, o.id).ok)
+    .sort((a, b) => s.relations[n.id][b.id] + (sharesBorder(s, n.id, b.id) ? 20 : 0) - (s.relations[n.id][a.id] + (sharesBorder(s, n.id, a.id) ? 20 : 0)));
+  for (const o of candidates) {
+    const level = n.legations[o.id] ?? 0;
+    const cost = LEGATION_COST[level + 1];
+    if (n.treasury - cost < res + (level === 0 ? 500 : 1500)) continue;
+    openLegation(s, n.id, o.id);
+    return;
+  }
 }
 
 // ---------------- Diplomatie ----------------
@@ -564,6 +805,7 @@ function propose(s: GameState, n: Nation, to: number, type: ProposalType, rng: R
 }
 
 function aiDiplomacy(s: GameState, n: Nation, rng: Rng): void {
+  aiLegations(s, n, rng);
   const myStrength = militaryStrength(s, n.id) + 1;
   // Frieden, wenn der Krieg schlecht läuft
   for (const foe of enemies(s, n)) {

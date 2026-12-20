@@ -1,14 +1,11 @@
 import { generateWorld } from './mapgen';
 import { prestige } from './score';
 import type { GameSettings, GameState } from './types';
-import { maxBuildPoints } from './world';
-
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export function newGame(settings: GameSettings): GameState {
   const s = generateWorld(settings);
   for (const n of s.nations) {
-    n.buildPoints = maxBuildPoints(n);
     n.history.prestige.push(prestige(s, n.id));
     n.history.treasury.push(n.treasury);
   }
@@ -25,7 +22,11 @@ export function deserialize(text: string): GameState {
     throw new Error('Keine gültige Spielstanddatei.');
   }
   if (data.version !== SAVE_VERSION) {
-    throw new Error(`Spielstand-Version ${data.version} wird nicht unterstützt.`);
+    throw new Error(
+      data.version < SAVE_VERSION
+        ? 'Dieser Spielstand stammt aus einer älteren Spielversion und kann nicht mehr geladen werden.'
+        : `Spielstand-Version ${data.version} wird nicht unterstützt.`,
+    );
   }
   return data;
 }

@@ -1,17 +1,34 @@
-import { BUILDINGS, BUILDING_IDS, FOOD_GOODS, GOLD_VALUE, GOOD_IDS, GOODS, UNITS, UNIT_TYPES } from './data';
+import {
+  BASE_TRADE,
+  BUILDINGS,
+  BUILDING_IDS,
+  CIV_UPKEEP,
+  FOOD_GOODS,
+  GOLD_VALUE,
+  GOOD_IDS,
+  GOODS,
+  UNITS,
+  UNITS_PER_RATION,
+  UNIT_TYPES,
+  unitCount,
+} from './data';
 import type { Rng } from './rng';
 import type { GameState, GoodId, Nation, Stock, TurnReport } from './types';
 import {
+  adjustRelation,
   buildingCapacity,
   buildingOutputMult,
   buyPrice,
   connectedTiles,
+  isAtWar,
   landTileCount,
   laborTotal,
   sellPrice,
+  shipCapacity,
   tileOwner,
   tileYield,
   totalUnits,
+  tradePrice,
   transportCapacity,
   tradeTreatyCount,
 } from './world';
@@ -29,6 +46,13 @@ export function emptyReport(): TurnReport {
     foodNeed: 0,
     foodEaten: 0,
     starving: 0,
+    rations: 0,
+    rationsMissing: 0,
+    seaDelivered: 0,
+    seaLost: 0,
+    tradeCapacity: 0,
+    tradeVolume: 0,
+    partners: {},
     sold: {},
     bought: {},
     tradeIncome: 0,
@@ -45,18 +69,31 @@ function add(rec: Partial<Stock>, g: GoodId, v: number): void {
   rec[g] = (rec[g] ?? 0) + v;
 }
 
-/** Rohstofferträge, die in dieser Runde die Hauptstadt erreichen würden (Vorschau und Abrechnung). */
-export function rawProduction(s: GameState, nation: number): {
+function sum(rec: Partial<Stock>): number {
+  return Object.values(rec).reduce((a, b) => a + (b ?? 0), 0);
+}
+
+export interface RawProduction {
+  /** Gesamte angebundene Förderung (Bahn + Schiff) */
   raw: Partial<Stock>;
   gold: number;
   unconnected: number;
   total: number;
+  /** Bahn-Transportkapazität */
   capacity: number;
   delivered: Partial<Stock>;
-} {
+  /** Über Häfen verschiffte Förderung */
+  seaRaw: number;
+  seaCapacity: number;
+  seaUsed: number;
+}
+
+/** Rohstofferträge, die in dieser Runde die Hauptstadt erreichen würden (Vorschau und Abrechnung). */
+export function rawProduction(s: GameState, nation: number): RawProduction {
   const n = s.nations[nation];
   const conn = connectedTiles(s, nation);
-  const raw: Partial<Stock> = {};
+  const rail: Partial<Stock> = {};
+  const sea: Partial<Stock> = {};
   let gold = 0;
   let unconnected = 0;
   for (const p of s.provinces) {
@@ -69,13 +106,28 @@ export function rawProduction(s: GameState, nation: number): {
         continue;
       }
       if (y.good === 'gold') gold += y.amount;
-      else add(raw, y.good, y.amount);
+      else add(conn[t] === 2 ? sea : rail, y.good, y.amount);
     }
   }
-  const total = Object.values(raw).reduce((a, b) => a + (b ?? 0), 0);
   const capacity = transportCapacity(n);
-  const delivered = allocateTransport(raw, capacity);
-  return { raw, gold, unconnected, total, capacity, delivered };
+  const seaCapacity = shipCapacity(n);
+  const deliveredRail = allocateTransport(rail, capacity);
+  const deliveredSea = allocateTransport(sea, seaCapacity);
+  const raw: Partial<Stock> = { ...rail };
+  for (const [g, v] of Object.entries(sea) as Array<[GoodId, number]>) add(raw, g, v);
+  const delivered: Partial<Stock> = { ...deliveredRail };
+  for (const [g, v] of Object.entries(deliveredSea) as Array<[GoodId, number]>) add(delivered, g, v);
+  return {
+    raw,
+    gold,
+    unconnected,
+    total: sum(rail) + sum(sea),
+    capacity,
+    delivered,
+    seaRaw: sum(sea),
+    seaCapacity,
+    seaUsed: sum(deliveredSea),
+  };
 }
 
 /**
@@ -90,7 +142,6 @@ export function allocateTransport(raw: Partial<Stock>, capacity: number): Partia
   while (open.length && left > 0) {
     const share = Math.floor(left / open.length);
     if (share === 0) {
-      // Rest einzeln an die Güter mit der größten offenen Menge
       open.sort((a, b) => (raw[b] ?? 0) - (delivered[b] ?? 0) - ((raw[a] ?? 0) - (delivered[a] ?? 0)));
       for (const g of open) {
         if (left <= 0) break;
@@ -114,7 +165,13 @@ export function allocateTransport(raw: Partial<Stock>, capacity: number): Partia
 }
 
 export function foodNeed(n: Nation): number {
-  return n.workers + n.skilled;
+  return n.workers + n.skilled + n.experts;
+}
+
+/** Konserven, die das Heer pro Runde als Proviant braucht. */
+export function rationNeed(s: GameState, nation: number): number {
+  const units = unitCount(totalUnits(s, nation));
+  return units > 0 ? Math.ceil(units / UNITS_PER_RATION) : 0;
 }
 
 export function armyUpkeep(s: GameState, nation: number): number {
@@ -122,13 +179,19 @@ export function armyUpkeep(s: GameState, nation: number): number {
   let total = 0;
   for (const t of UNIT_TYPES) total += u[t] * UNITS[t].upkeep;
   for (const p of s.provinces) if (p.owner === nation) total += p.fort * 4;
+  total += s.civilians.filter((c) => c.owner === nation).length * CIV_UPKEEP;
   return total;
 }
 
 export function taxIncome(s: GameState, n: Nation): number {
-  const base = n.rural * 0.5 + n.workers * 3 + n.skilled * 5;
+  const base = n.rural * 0.5 + n.workers * 3 + n.skilled * 5 + n.experts * 8;
   const tradeBonus = 1 + 0.03 * Math.min(4, tradeTreatyCount(s, n.id));
   return Math.round(base * tradeBonus);
+}
+
+/** Laderaum für den Außenhandel: fremde Frachter plus die eigene Flotte, soweit nicht für Küstentransport gebraucht. */
+export function tradeCapacity(s: GameState, nation: number, raw = rawProduction(s, nation)): number {
+  return BASE_TRADE + Math.max(0, raw.seaCapacity - raw.seaUsed);
 }
 
 export type ProductionLimit = 'kapazitaet' | 'rohstoffe' | 'arbeit' | 'vorgabe' | 'keine';
@@ -168,25 +231,26 @@ export function plannedProduction(
   return { amounts, laborUsed: used, limits };
 }
 
-/** Wirtschaftsabrechnung einer Nation am Rundenende. Gibt den Netto-Marktfluss je Gut zurück. */
-export function runEconomy(s: GameState, nation: number, rng: Rng, flows: Record<GoodId, number>): void {
+/** Schritt 1 am Rundenende: Förderung, Industrie, Proviant und Ernährung. */
+export function runProduction(s: GameState, nation: number): void {
   const n = s.nations[nation];
   if (!n.alive) return;
   const r = emptyReport();
   const st = n.stock;
 
-  // 1. Rohstoffe
   const raw = rawProduction(s, nation);
   for (const [g, v] of Object.entries(raw.delivered) as Array<[GoodId, number]>) {
     st[g] += v;
     add(r.delivered, g, v);
   }
   r.rawTotal = raw.total;
-  r.lostTransport = Math.max(0, raw.total - raw.capacity);
+  r.lostTransport = Math.max(0, raw.total - raw.seaRaw - raw.capacity);
+  r.seaDelivered = raw.seaUsed;
+  r.seaLost = Math.max(0, raw.seaRaw - raw.seaUsed);
   r.unconnected = raw.unconnected;
   r.goldIncome = raw.gold * GOLD_VALUE;
+  r.tradeCapacity = tradeCapacity(s, nation, raw);
 
-  // 2. Industrie
   r.laborTotal = laborTotal(n);
   const plan = plannedProduction(n, st);
   for (const b of BUILDING_IDS) {
@@ -204,36 +268,25 @@ export function runEconomy(s: GameState, nation: number, rng: Rng, flows: Record
     }
   }
   r.laborUsed = plan.laborUsed;
+  n.report = r;
+}
 
-  // 3. Handel (Verkauf vor Kauf)
-  for (const g of GOOD_IDS) {
-    const want = Math.max(0, Math.floor(n.sell[g] ?? 0));
-    const amount = Math.min(want, st[g]);
-    if (amount > 0) {
-      const price = sellPrice(s, nation, g);
-      st[g] -= amount;
-      n.treasury += amount * price;
-      r.tradeIncome += amount * price;
-      add(r.sold, g, amount);
-      flows[g] += amount;
-    }
-  }
-  for (const g of GOOD_IDS) {
-    const want = Math.max(0, Math.floor(n.buy[g] ?? 0));
-    if (want <= 0) continue;
-    const price = buyPrice(s, g);
-    const affordable = Math.max(0, Math.floor(n.treasury / price));
-    const amount = Math.min(want, affordable);
-    if (amount > 0) {
-      st[g] += amount;
-      n.treasury -= amount * price;
-      r.tradeCost += amount * price;
-      add(r.bought, g, amount);
-      flows[g] -= amount;
-    }
-  }
+/** Schritt 3 am Rundenende: Proviant, Ernährung, Steuern, Unterhalt, Bevölkerung. */
+export function runFinances(s: GameState, nation: number, rng: Rng): void {
+  const n = s.nations[nation];
+  if (!n.alive) return;
+  const r = n.report ?? emptyReport();
+  const st = n.stock;
 
-  // 4. Ernährung
+  // Proviant für das Heer
+  const rations = rationNeed(s, nation);
+  const given = Math.min(rations, st.konserven);
+  st.konserven -= given;
+  r.rations = rations;
+  r.rationsMissing = rations - given;
+  n.unsupplied = r.rationsMissing > 0;
+
+  // Ernährung der Arbeiterschaft
   const need = foodNeed(n);
   r.foodNeed = need;
   let remaining = need;
@@ -245,22 +298,19 @@ export function runEconomy(s: GameState, nation: number, rng: Rng, flows: Record
   }
   if (remaining > 0) {
     r.starving = remaining;
-    // Hungernde Arbeiter kehren aufs Land zurück
     const leave = Math.min(n.workers, Math.ceil(remaining / 2));
     n.workers -= leave;
     n.rural += leave;
   }
 
-  // 5. Steuern, Gold, Unterhalt
   r.taxes = taxIncome(s, n);
   if (!n.isPlayer) r.taxes = Math.round(r.taxes * [0.85, 1, 1.2][s.settings.difficulty]);
   r.upkeep = armyUpkeep(s, nation);
   n.treasury += r.taxes + r.goldIncome - r.upkeep;
   if (n.treasury < 0) {
-    // Zahlungsunfähig: eine Einheit wird entlassen
     const prov = s.provinces
-      .filter((p) => p.owner === nation && p.garrison.inf + p.garrison.kav + p.garrison.art > 0)
-      .sort((a, b) => b.garrison.inf + b.garrison.kav + b.garrison.art - (a.garrison.inf + a.garrison.kav + a.garrison.art))[0];
+      .filter((p) => p.owner === nation && unitCount(p.garrison) > 0)
+      .sort((a, b) => unitCount(b.garrison) - unitCount(a.garrison))[0];
     if (prov) {
       if (prov.garrison.art > 0) prov.garrison.art--;
       else if (prov.garrison.kav > 0) prov.garrison.kav--;
@@ -269,7 +319,6 @@ export function runEconomy(s: GameState, nation: number, rng: Rng, flows: Record
     }
   }
 
-  // 6. Bevölkerung
   const cap = Math.round(landTileCount(s, nation) * 1.5) + 10;
   if (r.starving === 0 && n.rural < cap) {
     const growth = Math.max(1, Math.round(n.rural * 0.015 + (rng.chance(0.5) ? 0.5 : 0)));
@@ -280,9 +329,121 @@ export function runEconomy(s: GameState, nation: number, rng: Rng, flows: Record
     n.rural = Math.max(cap, n.rural - 1);
   }
 
-  // Bestände niemals negativ
   for (const g of GOOD_IDS) if (st[g] < 0) st[g] = 0;
   n.report = r;
+}
+
+function canTrade(s: GameState, a: number, b: number): boolean {
+  if (a === b) return false;
+  if (isAtWar(s, a, b)) return false;
+  if (s.nations[a].embargo.includes(b) || s.nations[b].embargo.includes(a)) return false;
+  return true;
+}
+
+/**
+ * Schritt 2: Handel. Verkaufsangebote aller Nationen werden zuerst an kaufende Nationen
+ * vermittelt (zum Handelspreis, ggf. mit Subvention), der Rest geht an den bzw. kommt vom Weltmarkt.
+ * Jede Nation kann nur so viel handeln, wie ihr Laderaum zulässt.
+ */
+export function runTrade(s: GameState, rng: Rng, flows: Record<GoodId, number>): void {
+  const alive = s.nations.filter((n) => n.alive);
+  const sells = new Map<number, Partial<Stock>>();
+  const buys = new Map<number, Partial<Stock>>();
+  for (const n of alive) {
+    const r = n.report ?? (n.report = emptyReport());
+    const cap = r.tradeCapacity || tradeCapacity(s, n.id);
+    r.tradeCapacity = cap;
+    const sell: Partial<Stock> = {};
+    const buy: Partial<Stock> = {};
+    let total = 0;
+    for (const g of GOOD_IDS) {
+      const sv = Math.min(Math.max(0, Math.floor(n.sell[g] ?? 0)), n.stock[g]);
+      const bv = Math.max(0, Math.floor(n.buy[g] ?? 0));
+      if (sv > 0) sell[g] = sv;
+      if (bv > 0) buy[g] = bv;
+      total += sv + bv;
+    }
+    if (total > cap) {
+      const f = cap / total;
+      for (const g of GOOD_IDS) {
+        if (sell[g]) sell[g] = Math.floor(sell[g]! * f);
+        if (buy[g]) buy[g] = Math.floor(buy[g]! * f);
+      }
+    }
+    sells.set(n.id, sell);
+    buys.set(n.id, buy);
+  }
+
+  const relationGain = new Map<string, number>();
+  for (const g of GOOD_IDS) {
+    const price = tradePrice(s, g);
+    const buyers = rng.shuffle(alive.filter((n) => (buys.get(n.id)![g] ?? 0) > 0));
+    for (const buyer of buyers) {
+      let want = buys.get(buyer.id)![g] ?? 0;
+      const sellers = rng.shuffle(alive.filter((n) => (sells.get(n.id)![g] ?? 0) > 0 && canTrade(s, n.id, buyer.id)));
+      // Handelspartner mit Abkommen werden bevorzugt
+      sellers.sort((a, b) => (s.treaties.some((t) => t.type === 'handel' && ((t.a === b.id && t.b === buyer.id) || (t.b === b.id && t.a === buyer.id))) ? 1 : 0) -
+        (s.treaties.some((t) => t.type === 'handel' && ((t.a === a.id && t.b === buyer.id) || (t.b === a.id && t.a === buyer.id))) ? 1 : 0));
+      for (const seller of sellers) {
+        if (want <= 0) break;
+        const offer = sells.get(seller.id)![g] ?? 0;
+        const discount = (seller.subsidy[buyer.id] ?? 0) / 100;
+        const unit = Math.max(1, Math.round(price * (1 - discount)));
+        const take = Math.min(want, offer, Math.floor(buyer.treasury / unit));
+        if (take <= 0) continue;
+        seller.stock[g] -= take;
+        buyer.stock[g] += take;
+        buyer.treasury -= take * unit;
+        seller.treasury += take * unit;
+        const sr = seller.report!;
+        const br = buyer.report!;
+        add(sr.sold, g, take);
+        add(br.bought, g, take);
+        sr.tradeIncome += take * unit;
+        br.tradeCost += take * unit;
+        sr.partners[buyer.id] = (sr.partners[buyer.id] ?? 0) + take;
+        br.partners[seller.id] = (br.partners[seller.id] ?? 0) + take;
+        sells.get(seller.id)![g] = offer - take;
+        want -= take;
+        const key = seller.id < buyer.id ? `${seller.id}-${buyer.id}` : `${buyer.id}-${seller.id}`;
+        relationGain.set(key, (relationGain.get(key) ?? 0) + take * 0.04);
+      }
+      // Rest vom Weltmarkt
+      if (want > 0) {
+        const unit = buyPrice(s, g);
+        const take = Math.min(want, Math.floor(buyer.treasury / unit));
+        if (take > 0) {
+          buyer.stock[g] += take;
+          buyer.treasury -= take * unit;
+          add(buyer.report!.bought, g, take);
+          buyer.report!.tradeCost += take * unit;
+          flows[g] -= take;
+        }
+      }
+    }
+  }
+  // Unverkaufte Angebote gehen an den Weltmarkt
+  for (const seller of alive) {
+    const sell = sells.get(seller.id)!;
+    for (const g of GOOD_IDS) {
+      const left = Math.min(sell[g] ?? 0, seller.stock[g]);
+      if (left <= 0) continue;
+      const unit = sellPrice(s, seller.id, g);
+      seller.stock[g] -= left;
+      seller.treasury += left * unit;
+      add(seller.report!.sold, g, left);
+      seller.report!.tradeIncome += left * unit;
+      flows[g] += left;
+    }
+  }
+  for (const n of alive) {
+    const r = n.report!;
+    r.tradeVolume = sum(r.sold) + sum(r.bought);
+  }
+  for (const [key, gain] of relationGain) {
+    const [a, b] = key.split('-').map(Number);
+    adjustRelation(s, a, b, Math.min(1.5, gain));
+  }
 }
 
 /** Marktpreise anhand des Netto-Angebots aller Nationen anpassen. */

@@ -1,13 +1,13 @@
 import { runAi } from './ai';
 import { seasonName, TERRAINS } from './data';
-import { driftRelations } from './diplomacy';
-import { runEconomy, updateMarket, zeroFlows } from './economy';
+import { processCivilians, revealDeposit } from './civilians';
+import { driftRelations, updateInfluence } from './diplomacy';
+import { runFinances, runProduction, runTrade, updateMarket, zeroFlows } from './economy';
 import { addLog } from './log';
 import { resolveOrders } from './military';
 import { Rng } from './rng';
 import { prestige, ranking } from './score';
 import type { GameState } from './types';
-import { maxBuildPoints } from './world';
 
 /** Beendet die laufende Runde: KI-Züge, Schlachten, Wirtschaft, Markt, Sieg-Prüfung. */
 export function endTurn(s: GameState): void {
@@ -23,23 +23,26 @@ export function endTurn(s: GameState): void {
   // 2. Truppenbewegungen und Schlachten
   s.battles = resolveOrders(s, rng);
 
-  // 3. Wirtschaft
+  // 3. Kolonnen arbeiten
+  processCivilians(s);
+
+  // 4. Wirtschaft: Förderung und Industrie, Handel, Finanzen
   const flows = zeroFlows();
-  for (const n of s.nations) if (n.alive) runEconomy(s, n.id, rng, flows);
+  for (const n of s.nations) if (n.alive) runProduction(s, n.id);
+  runTrade(s, rng, flows);
+  for (const n of s.nations) if (n.alive) runFinances(s, n.id, rng);
   updateMarket(s, flows, rng);
 
-  // 4. Diplomatie und Ereignisse
+  // 5. Diplomatie und Ereignisse
   driftRelations(s);
+  updateInfluence(s);
   randomEvents(s, rng);
   if (s.turn % 8 === 7) {
     for (const p of s.provinces) if (p.owner === -1 && p.garrison.inf < 3) p.garrison.inf++;
   }
 
   // 5. Neue Runde vorbereiten
-  for (const n of s.nations) {
-    n.buildPoints = maxBuildPoints(n);
-    n.diploDone = [];
-  }
+  for (const n of s.nations) n.diploDone = [];
   s.turn++;
   for (const n of s.nations) {
     n.history.prestige.push(prestige(s, n.id));
@@ -63,11 +66,12 @@ function randomEvents(s: GameState, rng: Rng): void {
       const candidates = s.provinces
         .filter((p) => p.owner === n.id)
         .flatMap((p) => p.tiles)
-        .filter((t) => !s.tiles[t].gold && TERRAINS[s.tiles[t].terrain].category === 'bergbau');
+        .filter((t) => !s.tiles[t].surveyed && TERRAINS[s.tiles[t].terrain].category === 'bergbau');
       if (candidates.length) {
         const t = rng.pick(candidates);
-        s.tiles[t].gold = true;
-        addLog(s, 'econ', `Goldfund in ${s.provinces[s.tiles[t].province].name} (${n.name})!`, [n.id]);
+        if (!s.tiles[t].deposit) s.tiles[t].deposit = 'gold';
+        const found = revealDeposit(s, t);
+        addLog(s, 'econ', `Zufallsfund in ${s.provinces[s.tiles[t].province].name} (${n.name}): ${found}!`, [n.id]);
       }
     } else if (r < 0.65) {
       const amount = 100 + rng.int(150);

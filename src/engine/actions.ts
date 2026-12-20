@@ -3,6 +3,8 @@ import {
   FORT_MAX,
   GOODS,
   MAX_BUILDING_LEVEL,
+  SHIP_COST,
+  SHIP_MONEY,
   TECH_BY_ID,
   TERRAINS,
   TRAIN_COST,
@@ -15,13 +17,23 @@ import type { Result } from './diplomacy';
 import { addLog } from './log';
 import { canAttack } from './military';
 import type { BuildingId, GameState, GoodId, Nation, Stock, UnitType, Units } from './types';
-import { availableUnits, buildingCapacity, maxTileLevel, provincePrice, railNetwork, tileOwner } from './world';
+import {
+  availableUnits,
+  buildingCapacity,
+  hasHomePort,
+  hasTech,
+  influenceOf,
+  maxTileLevel,
+  provincePrice,
+  railNetwork,
+  tileCategory,
+  tileOwner,
+} from './world';
 import { adjacency } from './hex';
 
 export interface Cost {
   goods: Partial<Stock>;
   money: number;
-  points?: number;
 }
 
 const ok = (msg = ''): Result => ({ ok: true, msg });
@@ -29,7 +41,6 @@ const fail = (msg: string): Result => ({ ok: false, msg });
 
 export function canAfford(n: Nation, c: Cost): boolean {
   if (n.treasury < c.money) return false;
-  if ((c.points ?? 0) > n.buildPoints) return false;
   for (const [g, q] of Object.entries(c.goods) as Array<[GoodId, number]>) if (n.stock[g] < q) return false;
   return true;
 }
@@ -40,13 +51,11 @@ export function missingText(n: Nation, c: Cost): string {
   for (const [g, q] of Object.entries(c.goods) as Array<[GoodId, number]>) {
     if (n.stock[g] < q) parts.push(`${q - n.stock[g]} ${GOODS[g].name}`);
   }
-  if ((c.points ?? 0) > n.buildPoints) parts.push('Baupunkte');
   return parts.length ? `Es fehlt: ${parts.join(', ')}.` : '';
 }
 
-function pay(n: Nation, c: Cost): void {
+export function pay(n: Nation, c: Cost): void {
   n.treasury -= c.money;
-  n.buildPoints -= c.points ?? 0;
   for (const [g, q] of Object.entries(c.goods) as Array<[GoodId, number]>) n.stock[g] -= q;
 }
 
@@ -54,7 +63,6 @@ export function costText(c: Cost): string {
   const parts: string[] = [];
   for (const [g, q] of Object.entries(c.goods) as Array<[GoodId, number]>) if (q > 0) parts.push(`${q} ${GOODS[g].name}`);
   if (c.money > 0) parts.push(`${c.money} Taler`);
-  if (c.points) parts.push(`${c.points} Baupunkt${c.points > 1 ? 'e' : ''}`);
   return parts.join(', ');
 }
 
@@ -65,7 +73,6 @@ export function railCost(s: GameState, tile: number): Cost {
   return {
     goods: { bauholz: Math.ceil(f), stahl: Math.ceil(f) },
     money: Math.round(20 * f),
-    points: f >= 2 ? 2 : 1,
   };
 }
 
@@ -99,9 +106,9 @@ export function developCost(s: GameState, tile: number): Cost {
   const next = t.level + 1;
   const mine = TERRAINS[t.terrain].category === 'bergbau';
   let c: Cost;
-  if (next === 1) c = { goods: { bauholz: 1 }, money: 40, points: 1 };
-  else if (next === 2) c = { goods: { bauholz: 1, stahl: 1 }, money: 80, points: 1 };
-  else c = { goods: { stahl: 1, maschinen: 1 }, money: 150, points: 1 };
+  if (next === 1) c = { goods: { bauholz: 1 }, money: 40 };
+  else if (next === 2) c = { goods: { bauholz: 1, stahl: 1 }, money: 80 };
+  else c = { goods: { stahl: 1, maschinen: 1 }, money: 150 };
   if (mine) c.goods.bauholz = (c.goods.bauholz ?? 0) + 1;
   return c;
 }
@@ -111,8 +118,9 @@ export function developCheck(s: GameState, nation: number, tile: number): Result
   const n = s.nations[nation];
   if (tileOwner(s, tile) !== nation) return fail('Das Feld gehört nicht zu deinem Reich.');
   if (tile === n.capitalTile) return fail('Die Hauptstadt liefert keine Rohstoffe.');
-  const cat = t.gold ? 'bergbau' : TERRAINS[t.terrain].category;
+  const cat = tileCategory(s, tile);
   if (!cat) return fail('Dieses Gelände liefert keine Rohstoffe.');
+  if (t.well) return fail('Ölfelder werden durch den Bohrturm erschlossen.');
   const max = maxTileLevel(n, cat);
   if (t.level >= max) {
     return fail(t.level >= 3 ? 'Höchste Ausbaustufe erreicht.' : 'Für die nächste Stufe fehlt eine Erfindung.');
@@ -130,7 +138,7 @@ export function developTile(s: GameState, nation: number, tile: number): Result 
   return ok(`Ausgebaut auf Stufe ${s.tiles[tile].level}.`);
 }
 
-export const DRAIN_COST: Cost = { goods: { maschinen: 1, bauholz: 1 }, money: 60, points: 1 };
+export const DRAIN_COST: Cost = { goods: { maschinen: 1, bauholz: 1 }, money: 60 };
 
 export function drainCheck(s: GameState, nation: number, tile: number): Result {
   const n = s.nations[nation];
@@ -196,11 +204,12 @@ export function buildTrain(s: GameState, nation: number): Result {
 
 export const RECRUIT_WORKER: Cost = { goods: { waren: 1 }, money: 25 };
 export const TRAIN_SKILLED: Cost = { goods: { waren: 2 }, money: 90 };
+export const TRAIN_EXPERT: Cost = { goods: { waren: 3, konserven: 1 }, money: 200 };
 export const MIN_RURAL = 8;
 
 export function recruitWorkerCheck(n: Nation): Result {
   if (n.rural <= MIN_RURAL) return fail('Die Landbevölkerung ist zu klein.');
-  if (n.stock.getreide + n.stock.vieh < 1) return fail('Es fehlt Nahrung (1 Getreide oder Vieh).');
+  if (n.stock.getreide + n.stock.vieh + n.stock.konserven < 1) return fail('Es fehlt Nahrung (1 Getreide, Vieh oder Konserve).');
   if (!canAfford(n, RECRUIT_WORKER)) return fail(missingText(n, RECRUIT_WORKER));
   return ok();
 }
@@ -211,7 +220,8 @@ export function recruitWorker(s: GameState, nation: number): Result {
   if (!check.ok) return check;
   pay(n, RECRUIT_WORKER);
   if (n.stock.getreide > 0) n.stock.getreide--;
-  else n.stock.vieh--;
+  else if (n.stock.vieh > 0) n.stock.vieh--;
+  else n.stock.konserven--;
   n.rural--;
   n.workers++;
   return ok('Ein neuer Arbeiter zieht in die Hauptstadt.');
@@ -231,6 +241,43 @@ export function trainSkilled(s: GameState, nation: number): Result {
   n.workers--;
   n.skilled++;
   return ok('Ein Arbeiter wurde zum Facharbeiter ausgebildet.');
+}
+
+export function trainExpertCheck(n: Nation): Result {
+  if (!hasTech(n, 'polytechnikum')) return fail('Erfordert die Erfindung „Polytechnikum“.');
+  if (n.skilled < 1) return fail('Keine Facharbeiter vorhanden.');
+  if (!canAfford(n, TRAIN_EXPERT)) return fail(missingText(n, TRAIN_EXPERT));
+  return ok();
+}
+
+export function trainExpert(s: GameState, nation: number): Result {
+  const n = s.nations[nation];
+  const check = trainExpertCheck(n);
+  if (!check.ok) return check;
+  pay(n, TRAIN_EXPERT);
+  n.skilled--;
+  n.experts++;
+  return ok('Ein Facharbeiter wurde zum Meister ausgebildet.');
+}
+
+// ---------------- Handelsflotte ----------------
+
+export const SHIP: Cost = { goods: SHIP_COST, money: SHIP_MONEY };
+
+export function buildShipCheck(s: GameState, nation: number): Result {
+  const n = s.nations[nation];
+  if (!hasHomePort(s, nation)) return fail('Für eine Werft braucht es eine Küstenhauptstadt oder einen Hafen am Schienennetz.');
+  if (!canAfford(n, SHIP)) return fail(missingText(n, SHIP));
+  return ok();
+}
+
+export function buildShip(s: GameState, nation: number): Result {
+  const check = buildShipCheck(s, nation);
+  if (!check.ok) return check;
+  const n = s.nations[nation];
+  pay(n, SHIP);
+  n.merchantShips++;
+  return ok('Ein neues Handelsschiff läuft vom Stapel.');
 }
 
 // ---------------- Militär ----------------
@@ -343,8 +390,9 @@ export function acquireCheck(s: GameState, nation: number, province: number): Re
   const p = s.provinces[province];
   const n = s.nations[nation];
   if (p.owner !== -1) return fail('Nur unabhängige Kleinstaaten können per Vertrag angeschlossen werden.');
-  if (!p.neighbors.some((q) => s.provinces[q].owner === nation)) return fail('Der Kleinstaat muss an dein Reich grenzen.');
-  const price = provincePrice(s, p);
+  const infl = influenceOf(p, nation);
+  if (infl < 50) return fail(`Dein Einfluss reicht nicht (${Math.round(infl)} von 50). Eröffne eine Gesandtschaft oder leiste Entwicklungshilfe.`);
+  const price = provincePrice(s, p, nation);
   if (n.treasury < price) return fail(`Es fehlen ${Math.ceil(price - n.treasury)} Taler.`);
   return ok();
 }
@@ -354,8 +402,9 @@ export function acquireProvince(s: GameState, nation: number, province: number):
   if (!check.ok) return check;
   const p = s.provinces[province];
   const n = s.nations[nation];
-  n.treasury -= provincePrice(s, p);
+  n.treasury -= provincePrice(s, p, nation);
   p.owner = nation;
+  p.influence = undefined;
   // Die Miliz schließt sich an
   s.orders = s.orders.filter((o) => o.to !== province || o.owner === nation);
   addLog(s, 'diplo', `${p.name} schließt sich per Vertrag ${n.title} an.`, [nation]);

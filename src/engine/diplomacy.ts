@@ -1,3 +1,4 @@
+import { AID_COST, LEGATION_COST, MINOR_LEGATION_COST } from './data';
 import { addLog } from './log';
 import type { Rng } from './rng';
 import type { GameState, ProposalType, TreatyType } from './types';
@@ -113,8 +114,9 @@ export function aiAccepts(s: GameState, from: number, to: number, type: Proposal
     return rng ? rng.chance(0.08) : false;
   }
   if (s.war[from][to]) return false;
-  if (type === 'buendnis' && !hasTreaty(s, from, to, 'pakt') && rel + bonus < 70) return false;
-  return rel + bonus >= TREATY_THRESHOLD[type];
+  const embassy = (s.nations[from].legations[to] ?? 0) >= 2 ? 10 : 0;
+  if (type === 'buendnis' && !hasTreaty(s, from, to, 'pakt') && rel + bonus + embassy < 70) return false;
+  return rel + bonus + embassy >= TREATY_THRESHOLD[type];
 }
 
 export function proposalAllowed(s: GameState, from: number, to: number, type: ProposalType): Result {
@@ -125,7 +127,136 @@ export function proposalAllowed(s: GameState, from: number, to: number, type: Pr
   }
   if (s.war[from][to]) return { ok: false, msg: 'Im Krieg sind keine Verträge möglich.' };
   if (hasTreaty(s, from, to, type)) return { ok: false, msg: 'Vertrag besteht bereits.' };
+  if ((type === 'pakt' || type === 'buendnis') && (s.nations[from].legations[to] ?? 0) < 1) {
+    return { ok: false, msg: 'Dafür braucht es zuerst eine Gesandtschaft.' };
+  }
   return { ok: true, msg: '' };
+}
+
+// ---------------- Gesandtschaften, Embargo, Subventionen ----------------
+
+export function legationCheck(s: GameState, from: number, to: number): Result {
+  const n = s.nations[from];
+  const level = n.legations[to] ?? 0;
+  if (!s.nations[to].alive) return { ok: false, msg: 'Diese Nation existiert nicht mehr.' };
+  if (level >= 2) return { ok: false, msg: 'Es besteht bereits eine Botschaft.' };
+  if (s.war[from][to]) return { ok: false, msg: 'Im Krieg ist das nicht möglich.' };
+  if (s.relations[from][to] < -40) return { ok: false, msg: 'Die Beziehungen sind zu schlecht.' };
+  const cost = LEGATION_COST[level + 1];
+  if (n.treasury < cost) return { ok: false, msg: `Es fehlen ${Math.ceil(cost - n.treasury)} Taler.` };
+  return { ok: true, msg: '' };
+}
+
+export function openLegation(s: GameState, from: number, to: number): Result {
+  const check = legationCheck(s, from, to);
+  if (!check.ok) return check;
+  const n = s.nations[from];
+  const level = (n.legations[to] ?? 0) + 1;
+  n.treasury -= LEGATION_COST[level];
+  n.legations[to] = level;
+  adjustRelation(s, from, to, level === 1 ? 4 : 6);
+  const what = level === 1 ? 'eine Gesandtschaft' : 'eine Botschaft';
+  addLog(s, 'diplo', `${n.name} eröffnet ${what} in ${s.nations[to].name}.`, [from, to]);
+  return { ok: true, msg: `${what[0].toUpperCase()}${what.slice(1)} in ${s.nations[to].name} eröffnet.` };
+}
+
+export function setEmbargo(s: GameState, from: number, to: number, on: boolean): Result {
+  const n = s.nations[from];
+  const has = n.embargo.includes(to);
+  if (on === has) return { ok: true, msg: '' };
+  if (on) {
+    n.embargo.push(to);
+    adjustRelation(s, from, to, -10);
+    addLog(s, 'diplo', `${n.name} verhängt ein Handelsembargo gegen ${s.nations[to].name}.`, [from, to]);
+    return { ok: true, msg: `Embargo gegen ${s.nations[to].name} verhängt.` };
+  }
+  n.embargo = n.embargo.filter((x) => x !== to);
+  adjustRelation(s, from, to, 3);
+  return { ok: true, msg: `Embargo gegen ${s.nations[to].name} aufgehoben.` };
+}
+
+export function setSubsidy(s: GameState, from: number, to: number, percent: 0 | 10 | 20): Result {
+  s.nations[from].subsidy[to] = percent;
+  return {
+    ok: true,
+    msg: percent ? `${s.nations[to].name} erhält ${percent} % Preisnachlass auf deine Waren.` : `Subvention für ${s.nations[to].name} beendet.`,
+  };
+}
+
+// ---------------- Kleinstaaten: Einfluss und Anschluss ----------------
+
+function ensureInfluence(s: GameState, province: number): number[] {
+  const p = s.provinces[province];
+  if (!p.influence || p.influence.length !== s.nations.length) {
+    const old = p.influence ?? [];
+    p.influence = s.nations.map((_, i) => old[i] ?? 0);
+  }
+  return p.influence;
+}
+
+export function minorLegationCheck(s: GameState, from: number, province: number): Result {
+  const p = s.provinces[province];
+  const n = s.nations[from];
+  if (p.owner !== -1) return { ok: false, msg: 'Nur bei unabhängigen Kleinstaaten möglich.' };
+  if (n.minorLegations.includes(province)) return { ok: false, msg: 'Dort besteht bereits eine Gesandtschaft.' };
+  if (n.treasury < MINOR_LEGATION_COST) return { ok: false, msg: `Es fehlen ${Math.ceil(MINOR_LEGATION_COST - n.treasury)} Taler.` };
+  return { ok: true, msg: '' };
+}
+
+export function openMinorLegation(s: GameState, from: number, province: number): Result {
+  const check = minorLegationCheck(s, from, province);
+  if (!check.ok) return check;
+  const n = s.nations[from];
+  n.treasury -= MINOR_LEGATION_COST;
+  n.minorLegations.push(province);
+  ensureInfluence(s, province)[from] += 5;
+  return { ok: true, msg: `Gesandtschaft in ${s.provinces[province].name} eröffnet – der Einfluss wächst nun jede Runde.` };
+}
+
+export function aidCheck(s: GameState, from: number, province: number): Result {
+  const p = s.provinces[province];
+  const n = s.nations[from];
+  if (p.owner !== -1) return { ok: false, msg: 'Nur bei unabhängigen Kleinstaaten möglich.' };
+  if (n.diploDone.includes(-1 - province)) return { ok: false, msg: 'In dieser Runde wurde bereits Hilfe geleistet.' };
+  if (n.treasury < AID_COST) return { ok: false, msg: `Es fehlen ${Math.ceil(AID_COST - n.treasury)} Taler.` };
+  return { ok: true, msg: '' };
+}
+
+export function sendAid(s: GameState, from: number, province: number): Result {
+  const check = aidCheck(s, from, province);
+  if (!check.ok) return check;
+  const n = s.nations[from];
+  n.treasury -= AID_COST;
+  n.diploDone.push(-1 - province);
+  const infl = ensureInfluence(s, province);
+  infl[from] = Math.min(100, infl[from] + 10);
+  return { ok: true, msg: `Entwicklungshilfe für ${s.provinces[province].name}: Einfluss +10.` };
+}
+
+/** Einfluss wächst durch Gesandtschaften; bei 100 schließt sich der Kleinstaat an. */
+export function updateInfluence(s: GameState): void {
+  for (const p of s.provinces) {
+    if (p.owner !== -1) continue;
+    const infl = ensureInfluence(s, p.id);
+    for (const n of s.nations) {
+      if (!n.alive) {
+        infl[n.id] = 0;
+        continue;
+      }
+      if (n.minorLegations.includes(p.id)) infl[n.id] = Math.min(100, infl[n.id] + 3 + (hasTech(n, 'telegraf') ? 1 : 0));
+      else infl[n.id] = Math.max(0, infl[n.id] - 0.3);
+    }
+    let best = -1;
+    for (const n of s.nations) if (n.alive && infl[n.id] >= 100 && (best < 0 || infl[n.id] > infl[best])) best = n.id;
+    if (best >= 0) {
+      p.owner = best;
+      p.influence = undefined;
+      for (const n of s.nations) n.minorLegations = n.minorLegations.filter((x) => x !== p.id);
+      addLog(s, 'diplo', `Der Kleinstaat ${p.name} schließt sich freiwillig ${s.nations[best].title} an.`, [best]);
+    }
+  }
+  // Gesandtschaften in nicht mehr unabhängigen Provinzen auflösen
+  for (const n of s.nations) n.minorLegations = n.minorLegations.filter((x) => s.provinces[x].owner === -1);
 }
 
 /** Spieler (oder KI) schlägt einer KI-Nation etwas vor; die Antwort kommt sofort. */
@@ -200,6 +331,11 @@ export function driftRelations(s: GameState): void {
       if (s.war[a][b]) r -= 1;
       // Grenzstreitigkeiten zwischen Nachbarn ohne Vertrag
       if (border[a][b] && !hasTreaty(s, a, b, 'pakt') && !hasTreaty(s, a, b, 'buendnis')) r -= 0.35;
+      // Gesandtschaften pflegen die Beziehungen, Embargos belasten sie
+      const lv = Math.max(s.nations[a].legations[b] ?? 0, s.nations[b].legations[a] ?? 0);
+      r += lv * 0.3;
+      if (s.nations[a].embargo.includes(b) || s.nations[b].embargo.includes(a)) r -= 0.3;
+      r += ((s.nations[a].subsidy[b] ?? 0) + (s.nations[b].subsidy[a] ?? 0)) / 50;
       if (hasTreaty(s, a, b, 'handel')) r += 0.6;
       if (hasTreaty(s, a, b, 'pakt')) r += 0.4;
       if (hasTreaty(s, a, b, 'buendnis')) r += 0.6;

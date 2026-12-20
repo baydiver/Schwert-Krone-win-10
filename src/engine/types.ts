@@ -9,11 +9,20 @@ export type GoodId =
   | 'stahl'
   | 'tuch'
   | 'maschinen'
-  | 'waren';
+  | 'waren'
+  | 'erdoel'
+  | 'konserven'
+  | 'ruestung';
 
 export type TerrainId = 'wasser' | 'acker' | 'weide' | 'steppe' | 'wald' | 'huegel' | 'gebirge' | 'sumpf';
 
-export type BuildingId = 'saegewerk' | 'stahlwerk' | 'weberei' | 'maschinenfabrik' | 'manufaktur';
+export type BuildingId = 'saegewerk' | 'stahlwerk' | 'weberei' | 'konservenfabrik' | 'maschinenfabrik' | 'manufaktur' | 'waffenfabrik';
+
+export type CivType = 'vermesser' | 'pioniere' | 'agrar' | 'forst' | 'bergbau';
+
+export type JobKind = 'erkunden' | 'ausbau' | 'trockenlegen' | 'bahn' | 'depot' | 'hafen';
+
+export type Deposit = 'gold' | 'oel' | 'reich';
 
 export type UnitType = 'inf' | 'kav' | 'art';
 
@@ -39,6 +48,38 @@ export interface Tile {
   height?: number;
   /** Feld liegt an einem Fluss (fruchtbare Aue) */
   river?: boolean;
+  /** Verborgener Bodenschatz, bis das Feld erkundet ist */
+  deposit?: Deposit;
+  surveyed?: boolean;
+  /** Erkundetes Ölfeld; mit Bohrturm (well) liefert es Erdöl */
+  oil?: boolean;
+  well?: boolean;
+  /** Reiche Ader: +1 Ertrag */
+  rich?: boolean;
+  /** Sammelstelle des Verkehrsnetzes */
+  structure?: 'depot' | 'hafen';
+}
+
+export interface Job {
+  kind: JobKind;
+  /** Zielfeld der Arbeit (bei Bahnbau: Endpunkt der Strecke) */
+  target: number;
+  /** Verbleibende Runden für das aktuelle Feld */
+  left: number;
+  /** Bahnbau: noch zu bauende Felder (das erste ist in Arbeit) */
+  path?: number[];
+  /** Kosten des aktuellen Abschnitts bereits bezahlt */
+  paid: boolean;
+}
+
+export interface Civilian {
+  id: number;
+  owner: number;
+  type: CivType;
+  tile: number;
+  job: Job | null;
+  /** Hinweis für die Anzeige, z. B. warum eine Arbeit ruht */
+  status?: string;
 }
 
 export interface Province {
@@ -52,6 +93,8 @@ export interface Province {
   neighbors: number[];
   fort: number;
   garrison: Units;
+  /** Einfluss der Großmächte in einem unabhängigen Kleinstaat (0–100), Index = Nation */
+  influence?: number[];
 }
 
 export interface TurnReport {
@@ -66,6 +109,13 @@ export interface TurnReport {
   foodNeed: number;
   foodEaten: number;
   starving: number;
+  rations: number;
+  rationsMissing: number;
+  seaDelivered: number;
+  seaLost: number;
+  tradeCapacity: number;
+  tradeVolume: number;
+  partners: Record<string, number>;
   sold: Partial<Stock>;
   bought: Partial<Stock>;
   tradeIncome: number;
@@ -97,15 +147,26 @@ export interface Nation {
   stock: Stock;
   workers: number;
   skilled: number;
+  experts: number;
   rural: number;
   buildings: Record<BuildingId, number>;
   /** Gewünschte Produktion je Betrieb und Runde; -1 = maximal */
   production: Record<BuildingId, number>;
   trains: number;
+  merchantShips: number;
   techs: string[];
+  /** Gesandtschaften bei anderen Großmächten: 0 keine, 1 Gesandtschaft, 2 Botschaft (Index = Nation) */
+  legations: number[];
+  /** Provinz-IDs der Kleinstaaten mit eigener Gesandtschaft */
+  minorLegations: number[];
+  /** Nationen, mit denen nicht gehandelt wird */
+  embargo: number[];
+  /** Preisnachlass für Käufer (Index = Nation), 0, 10 oder 20 % */
+  subsidy: number[];
+  /** Heer war in der letzten Runde unzureichend versorgt */
+  unsupplied: boolean;
   buy: Partial<Stock>;
   sell: Partial<Stock>;
-  buildPoints: number;
   diploDone: number[];
   victories: number;
   ai: AiPersonality;
@@ -195,6 +256,7 @@ export interface GameState {
   treaties: Treaty[];
   proposals: Proposal[];
   orders: MilitaryOrder[];
+  civilians: Civilian[];
   market: MarketState;
   log: LogEntry[];
   battles: BattleReport[];
