@@ -221,6 +221,8 @@ export interface BattleReport {
   attackerLost: Units;
   defenderLost: Units;
   captured: boolean;
+  /** Als taktische Schlacht ausgefochten */
+  tactical?: boolean;
 }
 
 export interface MarketState {

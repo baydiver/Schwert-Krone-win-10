@@ -3,7 +3,7 @@ import { civiliansOf, jobOptions, orderJob, railPlan } from '../engine/civilians
 import { CIVILIANS, GOODS, seasonName, TERRAINS, unitCount } from '../engine/data';
 import { hexDistance } from '../engine/hex';
 import type { Result } from '../engine/diplomacy';
-import { endTurn } from '../engine/turn';
+import { beginTurn, completeTurn, type TurnProgress } from '../engine/turn';
 import { ranking } from '../engine/score';
 import type { GameState, Units } from '../engine/types';
 import { tileOwner, tileYield, nationName, railNetwork } from '../engine/world';
@@ -22,6 +22,7 @@ import { renderChronicle } from './panels/chronicle';
 import { renderOverview } from './panels/overview';
 import { showMenu, showHelp } from './menu';
 import { showTurnReport, showGameOver } from './report';
+import { runBattles } from './battleflow';
 
 export type TabId = 'auswahl' | 'industrie' | 'handel' | 'militaer' | 'diplomatie' | 'forschung' | 'chronik' | 'uebersicht';
 
@@ -258,35 +259,73 @@ export class App {
     tip.style.top = `${y}px`;
   }
 
+  private turnRunning = false;
+
   doEndTurn(): void {
     const s = this.state;
-    if (!s || s.gameOver) return;
+    if (!s || s.gameOver || this.turnRunning) return;
     const fromTurn = s.turn;
+    this.turnRunning = true;
     document.body.classList.add('busy');
+    const fail = (e: unknown) => {
+      this.turnRunning = false;
+      document.body.classList.remove('busy');
+      console.error(e);
+      toast('Beim Rundenwechsel ist ein Fehler aufgetreten.', 'error');
+    };
     // Kurz verzögern, damit der Ladezustand gezeichnet wird
     setTimeout(() => {
+      let tp: TurnProgress | null;
       try {
-        endTurn(s);
-        try {
-          saveToSlot('auto', s);
-        } catch {
-          toast('Automatisches Speichern fehlgeschlagen.', 'error');
-        }
-      } finally {
-        document.body.classList.remove('busy');
+        tp = beginTurn(s);
+      } catch (e) {
+        fail(e);
+        return;
       }
-      this.renderer.invalidate(true);
-      this.refresh(true);
-      this.renderer.playBattleEffects();
-      if (s.gameOver) showGameOver(this);
-      else if (getSetting('turnReport', true)) showTurnReport(this, fromTurn);
+      if (!tp) {
+        this.turnRunning = false;
+        document.body.classList.remove('busy');
+        return;
+      }
+      const progress = tp;
+      runBattles(s, progress, {
+        animations: this.renderer.animations,
+        onBattle: (a) => {
+          document.body.classList.remove('busy');
+          this.renderer.centerOn(s.provinces[a.to].center);
+        },
+        done: () => {
+          document.body.classList.add('busy');
+          setTimeout(() => {
+            try {
+              completeTurn(s, progress);
+              try {
+                saveToSlot('auto', s);
+              } catch {
+                toast('Automatisches Speichern fehlgeschlagen.', 'error');
+              }
+            } catch (e) {
+              fail(e);
+              return;
+            } finally {
+              document.body.classList.remove('busy');
+              this.turnRunning = false;
+            }
+            this.renderer.invalidate(true);
+            this.refresh(true);
+            this.renderer.playBattleEffects();
+            if (s.gameOver) showGameOver(this);
+            else if (getSetting('turnReport', true)) showTurnReport(this, fromTurn);
+          }, 20);
+        },
+      });
     }, 30);
   }
 
   private bindKeys(): void {
     window.addEventListener('keydown', (e) => {
       if (!this.state || this.root.classList.contains('hidden')) return;
-      if (document.querySelector('.modal-overlay')) return;
+      if (document.querySelector('.modal-overlay') || document.body.classList.contains('in-battle')) return;
       const target = e.target as HTMLElement;
       const tag = target?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;

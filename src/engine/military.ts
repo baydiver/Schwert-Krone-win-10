@@ -2,6 +2,7 @@ import { emptyUnits, unitCount } from './data';
 import { removeTreaties } from './diplomacy';
 import { addLog } from './log';
 import type { Rng } from './rng';
+import type { BattleOutcome } from './tactical';
 import type { BattleReport, GameState, MilitaryOrder, Units } from './types';
 import { armyAttack, armyDefense, isAtWar, nationName } from './world';
 import { TERRAINS } from './data';
@@ -116,13 +117,32 @@ function retreatTarget(s: GameState, owner: number, from: number): number {
   return -1;
 }
 
-/** Führt alle Truppenbefehle am Rundenende aus. */
-export function resolveOrders(s: GameState, rng: Rng): BattleReport[] {
-  const reports: BattleReport[] = [];
+/** Rückzugsziel für die Verteidiger einer Provinz (Nachbarprovinz desselben Besitzers). */
+function defenderRetreatTarget(s: GameState, province: number): number {
+  const owner = s.provinces[province].owner;
+  if (owner < 0) return -1;
+  for (const q of s.provinces[province].neighbors) if (s.provinces[q].owner === owner) return q;
+  const cap = s.nations[owner].capital;
+  if (cap !== province && s.provinces[cap].owner === owner) return cap;
+  return -1;
+}
+
+/** Ein Angriff, der am Rundenende ausgeführt wird (Truppen sind bereits unterwegs). */
+export interface PendingAttack {
+  owner: number;
+  from: number;
+  to: number;
+  units: Units;
+}
+
+/**
+ * Entnimmt alle befohlenen Truppen ihren Provinzen, führt Verlegungen aus
+ * und gibt die Angriffe in Ausführungsreihenfolge zurück.
+ */
+export function prepareOrders(s: GameState, rng: Rng): PendingAttack[] {
   const orders: MilitaryOrder[] = rng.shuffle([...s.orders]);
   s.orders = [];
-  // Einheiten aus Ursprungsprovinzen entnehmen
-  const moving: Array<{ o: MilitaryOrder; units: Units }> = [];
+  const moving: PendingAttack[] = [];
   for (const o of orders) {
     const from = s.provinces[o.from];
     if (from.owner !== o.owner || !s.nations[o.owner].alive) continue;
@@ -136,51 +156,113 @@ export function resolveOrders(s: GameState, rng: Rng): BattleReport[] {
     from.garrison.inf -= u.inf;
     from.garrison.kav -= u.kav;
     from.garrison.art -= u.art;
-    moving.push({ o, units: u });
+    moving.push({ owner: o.owner, from: o.from, to: o.to, units: u });
   }
   // Erst Verlegungen, dann Angriffe
-  const moves = moving.filter((m) => s.provinces[m.o.to].owner === m.o.owner);
-  const attacks = moving.filter((m) => s.provinces[m.o.to].owner !== m.o.owner);
-  for (const m of moves) addUnits(s.provinces[m.o.to].garrison, m.units);
-  for (const m of attacks) {
-    const attacker = m.o.owner;
-    if (!s.nations[attacker].alive) continue;
-    const target = s.provinces[m.o.to];
-    if (target.owner === attacker) {
-      addUnits(target.garrison, m.units);
-      continue;
+  const attacks: PendingAttack[] = [];
+  for (const m of moving) {
+    if (s.provinces[m.to].owner === m.owner) addUnits(s.provinces[m.to].garrison, m.units);
+    else attacks.push(m);
+  }
+  return attacks;
+}
+
+/** Was mit einem Angriff jetzt geschieht: Vereinigung, Abbruch oder Schlacht. */
+export function attackKind(s: GameState, a: PendingAttack): 'join' | 'blocked' | 'battle' | 'none' {
+  if (!s.nations[a.owner].alive) return 'none';
+  const target = s.provinces[a.to];
+  if (target.owner === a.owner) return 'join';
+  if (!canAttack(s, a.owner, target.id)) return 'blocked';
+  return 'battle';
+}
+
+/** Braucht der Angriff eine echte Schlacht (Verteidiger vorhanden)? */
+export function isContested(s: GameState, a: PendingAttack): boolean {
+  return attackKind(s, a) === 'battle' && unitCount(s.provinces[a.to].garrison) > 0;
+}
+
+function sub(a: Units, b: Units): Units {
+  return { inf: Math.max(0, a.inf - b.inf), kav: Math.max(0, a.kav - b.kav), art: Math.max(0, a.art - b.art) };
+}
+
+/**
+ * Führt einen Angriff aus. Ohne Ergebnis wird die Schlacht automatisch berechnet;
+ * mit Ergebnis (aus einer taktischen Schlacht) werden dessen Überlebende übernommen.
+ */
+export function settleAttack(s: GameState, a: PendingAttack, rng: Rng, outcome?: BattleOutcome): BattleReport | null {
+  const kind = attackKind(s, a);
+  if (kind === 'none') return null;
+  const attacker = a.owner;
+  const target = s.provinces[a.to];
+  if (kind === 'join') {
+    addUnits(target.garrison, a.units);
+    return null;
+  }
+  if (kind === 'blocked') {
+    const back = retreatTarget(s, attacker, a.from);
+    if (back >= 0) addUnits(s.provinces[back].garrison, a.units);
+    return null;
+  }
+  const defender = target.owner;
+  let report: BattleReport;
+  let defenderEscaped: Units | null = null;
+  if (outcome) {
+    const def = target.garrison;
+    report = {
+      turn: s.turn,
+      province: target.id,
+      provinceName: target.name,
+      attacker,
+      defender,
+      attackerBefore: { ...a.units },
+      defenderBefore: { ...def },
+      attackerLost: sub(a.units, outcome.attacker),
+      defenderLost: sub(def, outcome.defender),
+      captured: outcome.attackerWon && unitCount(outcome.attacker) > 0,
+      tactical: true,
+    };
+    a.units = { ...outcome.attacker };
+    if (outcome.defenderRetreated && unitCount(outcome.defender) > 0) defenderEscaped = { ...outcome.defender };
+    target.garrison = outcome.attackerWon ? emptyUnits() : { ...outcome.defender };
+  } else {
+    report = fightBattle(s, attacker, a.units, target.id, rng);
+  }
+  const attName = s.nations[attacker].name;
+  if (report.captured) {
+    const wasCapital = defender >= 0 && s.nations[defender].capital === target.id;
+    if (defenderEscaped) {
+      const to = defenderRetreatTarget(s, target.id);
+      if (to >= 0) addUnits(s.provinces[to].garrison, defenderEscaped);
     }
-    if (!canAttack(s, attacker, target.id)) {
-      const back = retreatTarget(s, attacker, m.o.from);
-      if (back >= 0) addUnits(s.provinces[back].garrison, m.units);
-      continue;
-    }
-    const defender = target.owner;
-    const report = fightBattle(s, attacker, m.units, target.id, rng);
-    reports.push(report);
-    const attName = s.nations[attacker].name;
-    if (report.captured) {
-      const wasCapital = defender >= 0 && s.nations[defender].capital === target.id;
-      transferProvince(s, target.id, attacker, m.units);
-      s.nations[attacker].victories++;
-      if (defender >= 0) {
-        addLog(s, 'battle', `${attName} erobert ${target.name} von ${s.nations[defender].name}.`, [attacker, defender]);
-        if (wasCapital) capitulate(s, defender, attacker);
-      } else {
-        addLog(s, 'battle', `${attName} besetzt den Kleinstaat ${target.name}.`, [attacker]);
-      }
+    transferProvince(s, target.id, attacker, a.units);
+    s.nations[attacker].victories++;
+    if (defender >= 0) {
+      addLog(s, 'battle', `${attName} erobert ${target.name} von ${s.nations[defender].name}.`, [attacker, defender]);
+      if (wasCapital) capitulate(s, defender, attacker);
     } else {
-      const lostA = unitCount(report.attackerLost);
-      const lostD = unitCount(report.defenderLost);
-      addLog(
-        s,
-        'battle',
-        `Angriff von ${attName} auf ${target.name} (${nationName(s, defender)}) abgewehrt. Verluste: ${lostA} zu ${lostD}.`,
-        defender >= 0 ? [attacker, defender] : [attacker],
-      );
-      const back = retreatTarget(s, attacker, m.o.from);
-      if (back >= 0) addUnits(s.provinces[back].garrison, m.units);
+      addLog(s, 'battle', `${attName} besetzt den Kleinstaat ${target.name}.`, [attacker]);
     }
+  } else {
+    const lostA = unitCount(report.attackerLost);
+    const lostD = unitCount(report.defenderLost);
+    addLog(
+      s,
+      'battle',
+      `Angriff von ${attName} auf ${target.name} (${nationName(s, defender)}) abgewehrt. Verluste: ${lostA} zu ${lostD}.`,
+      defender >= 0 ? [attacker, defender] : [attacker],
+    );
+    const back = retreatTarget(s, attacker, a.from);
+    if (back >= 0) addUnits(s.provinces[back].garrison, a.units);
+  }
+  return report;
+}
+
+/** Führt alle Truppenbefehle am Rundenende automatisch aus. */
+export function resolveOrders(s: GameState, rng: Rng): BattleReport[] {
+  const reports: BattleReport[] = [];
+  for (const a of prepareOrders(s, rng)) {
+    const r = settleAttack(s, a, rng);
+    if (r) reports.push(r);
   }
   return reports;
 }

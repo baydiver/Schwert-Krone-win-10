@@ -59,16 +59,15 @@ Die fertigen `.exe`-Dateien liegen danach im Ordner `release\`. Zum direkten Sta
 
 | Bereich | Was du tust |
 | --- | --- |
-| **Rohstoffe** | Ackerland → Getreide, Steppe → Vieh, Weide → Wolle, Wald → Holz, Hügel → Kohle, Gebirge → Eisenerz (manchmal Gold). Felder liefern nur, wenn sie an das Bahnnetz angebunden sind. Flussauen bringen +1 Ertrag bei Landwirtschaft. |
-| **Eisenbahn** | Verlege Schienen von deiner Hauptstadt aus (Taste **B**). Jedes Bahnfeld bindet sich selbst und alle Nachbarfelder an. |
-| **Ausbau** | Höhere Ausbaustufen steigern den Ertrag eines Feldes (bis Stufe 3, teils erst mit Erfindungen). |
-| **Transport** | Fuhrwerke und Güterzüge begrenzen, wie viel in die Hauptstadt gelangt. |
-| **Industrie** | Sägewerk, Stahlwerk, Weberei, Maschinenfabrik und Warenmanufaktur veredeln Rohstoffe. Arbeiter müssen ernährt werden; Facharbeiter leisten doppelt so viel. |
-| **Handel** | Kaufe und verkaufe auf dem Weltmarkt. Preise reagieren auf Angebot und Nachfrage aller Nationen. |
-| **Erfindungen** | 15 Patente von der Fruchtwechselwirtschaft bis zum Maschinengewehr werden im Lauf der Zeit verfügbar. |
-| **Diplomatie** | Geschenke, Handelsabkommen, Nichtangriffspakte, Verteidigungsbündnisse, Krieg und Frieden. |
-| **Militär** | Infanterie, Kavallerie und Artillerie; Gelände und Festungen stärken Verteidiger. Fällt eine Hauptstadt, kapituliert die Nation. |
-| **Kleinstaaten** | Unabhängige Gebiete können per Anschlussvertrag gekauft oder besetzt werden. |
+| **Rohstoffe** | Ackerland → Getreide, Steppe → Vieh, Weide → Wolle, Wald → Holz, Hügel → Kohle, Gebirge → Eisenerz. Landvermesser finden verborgene Schätze (Gold, Erdöl, reiche Adern). Flussauen bringen +1 Ertrag bei Landwirtschaft. |
+| **Kolonnen** | Pioniere bauen Bahnstrecken, Depots und Häfen; Agrar-, Forst- und Bergbaukolonnen bauen Felder aus, legen Sümpfe trocken und bohren nach Öl. |
+| **Anbindung** | Nur Felder an Hauptstadt, Depots (am Bahnnetz) oder Häfen liefern Rohstoffe; Transportkapazität und Schiffsraum begrenzen die Menge. |
+| **Industrie** | Sägewerk, Stahlwerk, Weberei, Konservenfabrik, Maschinenfabrik, Warenmanufaktur und Waffenfabrik veredeln Rohstoffe. Arbeiter, Facharbeiter und Meister müssen ernährt werden. |
+| **Handel** | Erst mit den anderen Großmächten (Handelspartner bevorzugt, Embargos, Subventionen), dann mit dem Weltmarkt. Die eigene Handelsflotte erweitert den Laderaum. |
+| **Erfindungen** | 20 Patente vom Fruchtwechsel bis zum Schnellfeuergeschütz, die Ausbaustufen, Betriebe und Einheitengenerationen freischalten. |
+| **Diplomatie** | Geschenke, Gesandtschaften und Botschaften, Handelsabkommen, Nichtangriffspakte, Bündnisse, Krieg und Frieden; Einfluss auf Kleinstaaten bis zum Anschluss. |
+| **Militär** | Infanterie, Kavallerie und Artillerie in mehreren Generationen, versorgt mit Rüstung und Proviant. Fällt eine Hauptstadt, kapituliert die Nation. |
+| **Schlachten** | Eigene Schlachten auf einem Hex-Schlachtfeld aus dem Provinzgelände selbst befehligen (Deckung, Flüsse mit Brücken und Furten, Schanzen, Flanken, Reserven) – oder automatisch berechnen lassen. |
 
 **Sieg:** Vorherrschaft (die Hälfte aller Provinzen), Eroberung aller Rivalen – oder das höchste Prestige am Ende der Epoche.
 
@@ -83,8 +82,10 @@ Die fertigen `.exe`-Dateien liegen danach im Ordner `release\`. Zum direkten Sta
 | H | Zur Hauptstadt springen |
 | W A S D / Pfeiltasten | Karte bewegen |
 | 1–8 | Reiter wechseln |
+| N | Nächste freie Kolonne |
 | Enter | Runde beenden |
 | F1 / F11 | Hilfe / Vollbild |
+| Schlacht: Linksklick / Tab / Enter | Einheit wählen, ziehen, angreifen / nächste Einheit / Zug beenden |
 
 ---
 
@@ -106,13 +107,15 @@ src/engine/   Spiellogik ohne Oberfläche (deterministisch, vollständig testbar
   mapgen.ts     Kartengenerator (Hex-Karte, Gelände, Provinzen, Startgebiete)
   economy.ts    Förderung, Transport, Industrie, Ernährung, Steuern, Weltmarkt
   military.ts   Truppenbefehle, Schlachten, Eroberung, Kapitulation
+  tactical.ts   Taktische Schlachten: Schlachtfeld, Bewegung, Feuer, Nahkampf, Schlacht-KI
+  civilians.ts  Kolonnen und ihre Aufträge (Bahn, Depots, Häfen, Ausbau, Erkundung)
   diplomacy.ts  Beziehungen, Verträge, Krieg und Frieden
   ai.ts         Computergegner (Wirtschaft, Bahnbau, Handel, Militär, Diplomatie)
   actions.ts    Alle Spieleraktionen mit Prüfungen und Kosten
   turn.ts       Rundenablauf, Ereignisse, Siegbedingungen
 src/ui/       Oberfläche (Canvas-Kartenrenderer, Seitenleiste, Dialoge, Speicherstände)
 electron/     Desktop-Hülle für Windows (eigenes app://-Protokoll, Fenster, Vollbild)
-tests/        Vitest-Tests: Kartengenerator, Regeln, 100-Runden-KI-Simulationen, Leistung
+tests/        Vitest-Tests: Kartengenerator, Regeln, Systeme, Schlachten, KI-Simulationen, Leistung
 ```
 
 Die Spiellogik ist deterministisch: Der gesamte Zustand inklusive Zufallsgenerator steckt in einem

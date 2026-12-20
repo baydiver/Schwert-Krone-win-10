@@ -202,7 +202,7 @@ export function unitName(n: Nation | null, t: UnitType): string {
   return name;
 }
 
-function supplyFactor(n: Nation | null): number {
+export function supplyFactor(n: Nation | null): number {
   return n && n.unsupplied ? UNSUPPLIED_FACTOR : 1;
 }
 

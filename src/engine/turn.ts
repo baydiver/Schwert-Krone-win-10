@@ -4,14 +4,23 @@ import { processCivilians, revealDeposit } from './civilians';
 import { driftRelations, updateInfluence } from './diplomacy';
 import { runFinances, runProduction, runTrade, updateMarket, zeroFlows } from './economy';
 import { addLog } from './log';
-import { resolveOrders } from './military';
+import { isContested, prepareOrders, settleAttack, type PendingAttack } from './military';
 import { Rng } from './rng';
 import { prestige, ranking } from './score';
-import type { GameState } from './types';
+import type { BattleOutcome } from './tactical';
+import type { BattleReport, GameState } from './types';
 
-/** Beendet die laufende Runde: KI-Züge, Schlachten, Wirtschaft, Markt, Sieg-Prüfung. */
-export function endTurn(s: GameState): void {
-  if (s.gameOver) return;
+/** Zustand einer Runde, deren Schlachten nacheinander ausgetragen werden. */
+export interface TurnProgress {
+  rng: Rng;
+  attacks: PendingAttack[];
+  next: number;
+  reports: BattleReport[];
+}
+
+/** Erster Teil des Rundenendes: KI-Züge und Truppenbewegungen. */
+export function beginTurn(s: GameState): TurnProgress | null {
+  if (s.gameOver) return null;
   const rng = new Rng(s.rngState);
 
   // Abgelaufene Vorschläge entfernen
@@ -20,8 +29,41 @@ export function endTurn(s: GameState): void {
   // 1. KI entscheidet
   for (const n of s.nations) if (n.alive && !n.isPlayer) runAi(s, n.id, rng);
 
-  // 2. Truppenbewegungen und Schlachten
-  s.battles = resolveOrders(s, rng);
+  // 2. Truppen ausrücken lassen, Verlegungen ausführen
+  return { rng, attacks: prepareOrders(s, rng), next: 0, reports: [] };
+}
+
+/**
+ * Führt Angriffe automatisch aus, bis einer eine Entscheidung braucht
+ * (z. B. eine Schlacht des Spielers). Gibt diesen Angriff zurück oder null.
+ */
+export function nextBattle(s: GameState, tp: TurnProgress, needsDecision: (a: PendingAttack) => boolean): PendingAttack | null {
+  while (tp.next < tp.attacks.length) {
+    const a = tp.attacks[tp.next];
+    if (isContested(s, a) && needsDecision(a)) return a;
+    settleNext(s, tp);
+  }
+  return null;
+}
+
+/** Löst den nächsten Angriff (optional mit dem Ergebnis einer taktischen Schlacht). */
+export function settleNext(s: GameState, tp: TurnProgress, outcome?: BattleOutcome): void {
+  const a = tp.attacks[tp.next++];
+  if (!a) return;
+  const r = settleAttack(s, a, tp.rng, outcome);
+  if (r) tp.reports.push(r);
+}
+
+/** Startwert für eine taktische Schlacht, abgeleitet vom Spielzustand. */
+export function battleSeed(tp: TurnProgress): number {
+  return tp.rng.int(0x7fffffff);
+}
+
+/** Zweiter Teil des Rundenendes: Wirtschaft, Diplomatie, Ereignisse, Sieg-Prüfung. */
+export function completeTurn(s: GameState, tp: TurnProgress): void {
+  const rng = tp.rng;
+  while (tp.next < tp.attacks.length) settleNext(s, tp);
+  s.battles = tp.reports;
 
   // 3. Kolonnen arbeiten
   processCivilians(s);
@@ -41,7 +83,7 @@ export function endTurn(s: GameState): void {
     for (const p of s.provinces) if (p.owner === -1 && p.garrison.inf < 3) p.garrison.inf++;
   }
 
-  // 5. Neue Runde vorbereiten
+  // 6. Neue Runde vorbereiten
   for (const n of s.nations) n.diploDone = [];
   s.turn++;
   for (const n of s.nations) {
@@ -52,6 +94,13 @@ export function endTurn(s: GameState): void {
   }
   checkVictory(s);
   s.rngState = rng.state;
+}
+
+/** Beendet die laufende Runde vollständig; alle Schlachten werden automatisch berechnet. */
+export function endTurn(s: GameState): void {
+  const tp = beginTurn(s);
+  if (!tp) return;
+  completeTurn(s, tp);
 }
 
 function randomEvents(s: GameState, rng: Rng): void {

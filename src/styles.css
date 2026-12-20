@@ -1316,3 +1316,264 @@ canvas.preview {
     flex-wrap: wrap;
   }
 }
+
+/* ---------------- Taktische Schlacht ---------------- */
+body.in-battle #app,
+body.in-battle #game {
+  pointer-events: none;
+}
+.battle-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  grid-template-rows: auto 1fr;
+  grid-template-areas: 'head side' 'main side';
+  background: #16110c;
+  color: var(--ink);
+}
+.battle-head {
+  grid-area: head;
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  padding: 10px 18px;
+  background: linear-gradient(#33271d, #241b14);
+  border-bottom: 2px solid var(--brass);
+  color: #f1e3c0;
+}
+.battle-title {
+  font-family: var(--serif);
+  font-size: 22px;
+  color: var(--brass-2);
+}
+.battle-sub {
+  font-size: 13px;
+  color: #cbb994;
+}
+.battle-round {
+  margin-left: auto;
+  font-size: 14px;
+  font-weight: 600;
+}
+.battle-main {
+  grid-area: main;
+  position: relative;
+  overflow: hidden;
+}
+.battle-canvas {
+  display: block;
+  cursor: pointer;
+}
+.battle-side {
+  grid-area: side;
+  background: var(--paper);
+  border-left: 2px solid var(--brass);
+  padding: 12px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13px;
+}
+.battle-side h4 {
+  margin: 4px 0 0;
+  font-family: var(--serif);
+  font-size: 15px;
+}
+.bf-side {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: #f8f1df;
+}
+.bf-side.active {
+  border-color: var(--brass);
+  box-shadow: 0 0 0 2px rgba(176, 141, 87, 0.35);
+}
+.bf-name {
+  font-family: var(--serif);
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.bf-name small {
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.bf-row {
+  display: grid;
+  grid-template-columns: 70px repeat(3, 1fr);
+  align-items: center;
+  font-size: 12px;
+}
+.bf-label {
+  color: var(--ink-soft);
+}
+.bf-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.bf-cell.zero {
+  opacity: 0.4;
+}
+.battle-info {
+  min-height: 60px;
+}
+.bi-title {
+  font-family: var(--serif);
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.bi-title small {
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.bi-hp {
+  height: 7px;
+  background: #d9c9a6;
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 5px 0;
+}
+.bi-hp span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #6fae4a, #8fc25e);
+}
+.bi-stats {
+  font-size: 12px;
+}
+.bi-status {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--green);
+  margin-top: 2px;
+}
+.bi-hint {
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.battle-hover {
+  min-height: 38px;
+  padding: 6px 8px;
+  background: #efe5cd;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.battle-hover:empty {
+  visibility: hidden;
+}
+.bh-est {
+  color: var(--red);
+  font-weight: 600;
+}
+.battle-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.battle-actions .btn.primary {
+  grid-column: 1 / -1;
+  font-size: 15px;
+  padding: 8px;
+}
+.battle-log {
+  font-size: 12px;
+  line-height: 1.4;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.battle-log div:first-child {
+  font-weight: 600;
+}
+.battle-help {
+  margin-top: auto;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.battle-result .lead {
+  font-family: var(--serif);
+  font-size: 16px;
+}
+.battle-result .flag,
+.battle-ask .flag,
+.bf-name .flag {
+  display: inline-block;
+  width: 16px;
+  height: 11px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+.ask-sides {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 10px;
+  align-items: center;
+  margin: 8px 0;
+}
+.ask-side {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: #f8f1df;
+}
+.ask-side h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-soft);
+}
+.ask-name {
+  font-family: var(--serif);
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+.ask-vs {
+  font-family: var(--serif);
+  font-style: italic;
+  color: var(--ink-soft);
+}
+.ask-odds {
+  font-weight: 600;
+}
+.ask-odds.good {
+  color: var(--green);
+}
+.ask-odds.warn {
+  color: var(--warn);
+}
+.ask-odds.bad {
+  color: var(--red);
+}
+.select-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+@media (max-width: 900px) {
+  .battle-screen {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas: 'head' 'main' 'side';
+  }
+  .battle-side {
+    max-height: 38vh;
+    border-left: none;
+    border-top: 2px solid var(--brass);
+  }
+}

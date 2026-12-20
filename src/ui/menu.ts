@@ -1,6 +1,7 @@
 import type { App } from './app';
 import { h } from './dom';
 import { closeAllModals, confirmDialog, showModal, toast } from './modal';
+import { BATTLE_MODES, battleMode } from './battleflow';
 import { exportToFile, getSetting, importFromFile, loadSlot, saveToSlot, setSetting, slotLabel, slotMeta, SLOTS, type Slot } from './storage';
 
 export function toggleFullscreen(): void {
@@ -112,6 +113,18 @@ export function showMenu(app: App): void {
       }),
       ' Rundenbericht nach jeder Runde anzeigen',
     ),
+    h(
+      'label',
+      { class: 'select-row' },
+      'Eigene Schlachten: ',
+      h(
+        'select',
+        {
+          onchange: (e: Event) => setSetting('battleMode', (e.target as HTMLSelectElement).value),
+        },
+        ...BATTLE_MODES.map((m) => h('option', { value: m.id, selected: battleMode() === m.id }, m.label)),
+      ),
+    ),
     h('div', { class: 'actions two' }, h('button', { class: 'btn', onclick: () => toggleFullscreen() }, 'Vollbild umschalten (F11)'), h('button', { class: 'btn', onclick: () => showHelp() }, 'Spielanleitung')),
   );
   body.append(settings);
@@ -186,6 +199,11 @@ export function showHelp(): void {
       'Fällt die Hauptstadt einer Nation, kapituliert sie und alle ihre Provinzen gehen an den Eroberer.',
     ),
     sec(
+      'Schlachten',
+      'Greifst du an oder wirst du angegriffen, kannst du die Schlacht selbst befehligen oder automatisch berechnen lassen (Voreinstellung im Menü). Das Schlachtfeld entsteht aus dem Gelände der Provinz: Wälder, Anhöhen und Ortschaften geben Deckung, Flüsse sind nur an Brücken und Furten passierbar, jede Festungsstufe bringt drei Schanzen.',
+      'Wähle eine Einheit, ziehe sie auf ein hell markiertes Feld und greife rot markierte Gegner an. Infanterie feuert zwei Felder weit und stürmt im Nahkampf, Kavallerie greift nach einem Anritt mit Wucht an, Artillerie schießt weit, mindert die Deckung des Ziels, kann aber nicht in derselben Runde ziehen und feuern. Wer neben einem Gegner steht, wird gebunden; Flankenangriffe von mehreren Seiten verstärken den Schaden. Der Angreifer muss alle Verteidiger schlagen, bevor nach zwölf Runden die Dämmerung hereinbricht.',
+    ),
+    sec(
       'Diplomatie',
       'Pflege Beziehungen durch Geschenke, Gesandtschaften, Botschaften und Verträge: Handelsabkommen, Nichtangriffspakt und Verteidigungsbündnis (Pakt und Bündnis setzen eine Gesandtschaft voraus; Verbündete treten bei, wenn du angegriffen wirst). Wer einen Pakt bricht, verliert überall an Ansehen.',
       'Unabhängige Kleinstaaten gewinnst du mit Einfluss: Eine Gesandtschaft lässt ihn jede Runde wachsen, Entwicklungshilfe gibt einen Schub. Ab 50 Einfluss ist ein Anschlussvertrag möglich, bei 100 schließt sich der Kleinstaat von selbst an – auch fern deiner Grenzen. Alternativ kann er besetzt werden.',
@@ -198,6 +216,7 @@ export function showHelp(): void {
         h('li', null, 'Linksklick: Feld wählen · Ziehen: Karte verschieben · Mausrad: zoomen · Rechtsklick/Esc: Modus beenden'),
         h('li', null, 'B: Bahnbau-Modus (Pioniere bauen bis zum angeklickten Feld) · N: nächste freie Kolonne · H: zur Hauptstadt · WASD/Pfeiltasten: Karte bewegen · +/−: Zoom'),
         h('li', null, '1–8: Reiter wechseln · Enter: Runde beenden · F1: Hilfe · F11: Vollbild'),
+        h('li', null, 'In der Schlacht: Linksklick wählen/ziehen/angreifen · Rechtsklick/Esc abwählen · Tab: nächste Einheit · Enter: Zug beenden'),
       ),
     ),
   );
