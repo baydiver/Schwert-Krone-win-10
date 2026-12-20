@@ -34,8 +34,8 @@ Die Dateien sind nicht signiert. Windows SmartScreen zeigt daher beim ersten Sta
 Voraussetzung: [Node.js](https://nodejs.org/) 20.19 oder neuer (empfohlen: 22 LTS).
 
 ```bat
-git clone https://github.com/baydiver/imperialism-win-10.git
-cd imperialism-win-10
+git clone https://github.com/baydiver/Schwert-Krone-win-10.git
+cd Schwert-Krone-win-10
 npm install
 npm run dist:win
 ```
