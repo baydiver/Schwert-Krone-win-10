@@ -49,6 +49,17 @@ export function runBattles(s: GameState, tp: TurnProgress, hooks: BattleFlowHook
     hooks.onBattle(a);
     const fight = () => {
       const humanSide: Side = a.owner === s.player ? 0 : 1;
+      try {
+        openTactical(humanSide);
+      } catch (e) {
+        // Lieber automatisch entscheiden, als das Rundenende hängen zu lassen
+        console.error(e);
+        document.querySelector('.battle-screen')?.remove();
+        document.body.classList.remove('in-battle');
+        auto();
+      }
+    };
+    const openTactical = (humanSide: Side) => {
       const b = createBattle(s, a.owner, a.units, a.to, battleSeed(tp), humanSide, a.fleet !== undefined);
       openBattle({
         battle: b,

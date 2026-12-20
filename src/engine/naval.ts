@@ -267,7 +267,8 @@ export function buildWarshipCheck(s: GameState, nation: number, t: ShipType): Re
   const n = s.nations[nation];
   const status = homePortStatus(s, nation);
   if (status === 'none') return fail('Kriegsschiffe und Transporter brauchen eine Küstenhauptstadt oder einen Hafen am Schienennetz.');
-  if (status === 'blockaded' || !homeZones(s, nation).length) return fail('Alle Heimathäfen sind blockiert.');
+  if (status === 'blockaded') return fail('Alle Heimathäfen sind blockiert.');
+  if (!homeZones(s, nation).length) return fail('Kein Heimathafen liegt am offenen Meer. Pioniere bauen Häfen an der Küste.');
   const c = shipCost(t);
   if (!canAfford(n, c)) return fail(missingText(n, c));
   return ok();

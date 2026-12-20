@@ -1,5 +1,5 @@
 import { emptyUnits, TRANSPORT_CAPACITY, unitCount } from '../src/engine/data';
-import { rawProduction } from '../src/engine/economy';
+import { rawProduction, runFinances } from '../src/engine/economy';
 import { deserialize, newGame, serialize } from '../src/engine/game';
 import { adjacency } from '../src/engine/hex';
 import { capitulate } from '../src/engine/military';
@@ -234,6 +234,19 @@ describe('Flotten', () => {
     expect(target.owner).toBe(-1);
     const back = s.fleets.find((x) => x.owner === me)!;
     expect(unitCount(back.cargo)).toBeLessThanOrEqual(2);
+  });
+
+  it('bei Schulden ohne Landtruppen werden Schiffe abgemustert', () => {
+    const s = game(11);
+    s.fleets = [];
+    const me = 0;
+    for (const p of s.provinces) if (p.owner === me) p.garrison = emptyUnits();
+    fleet(s, me, 0, 2, 1);
+    s.nations[me].treasury = -500;
+    runFinances(s, me, new Rng(3));
+    const ships = s.fleets.filter((f) => f.owner === me).reduce((a, f) => a + f.ships.kriegsschiff + f.ships.transporter, 0);
+    expect(ships).toBe(2);
+    expect(s.nations[me].report?.disbanded).toBe(1);
   });
 
   it('bei der Kapitulation verschwindet die Flotte', () => {

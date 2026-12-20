@@ -102,6 +102,7 @@ export class App {
     this.orderDraft = null;
     this.renderer.selectedTile = -1;
     this.renderer.railMode = false;
+    this.renderer.fleetMode = null;
     this.tab = 'auswahl';
     this.root.classList.remove('hidden');
     this.renderer.resize();
@@ -345,6 +346,7 @@ export class App {
         },
         done: () => {
           document.body.classList.add('busy');
+          this.renderer.fleetMode = null;
           setTimeout(() => {
             try {
               completeTurn(s, progress);

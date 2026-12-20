@@ -206,7 +206,8 @@ class BattleView {
       d.alpha = 1;
       d.gone = false;
     }
-    for (const id of [...this.disp.keys()]) if (!alive.has(id)) this.disp.delete(id);
+    // Aufgeriebene Einheiten, die gerade ausgeblendet werden, entfernt die Animation selbst
+    for (const [id, d] of [...this.disp]) if (!alive.has(id) && !d.gone) this.disp.delete(id);
     this.logShown = this.b.log.length;
   }
 

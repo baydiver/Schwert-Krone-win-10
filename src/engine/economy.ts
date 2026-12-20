@@ -9,6 +9,7 @@ import {
   GOODS,
   SHIPS,
   SHIP_TYPES,
+  TRANSPORT_CAPACITY,
   UNITS,
   UNITS_PER_RATION,
   UNIT_TYPES,
@@ -321,6 +322,18 @@ export function runFinances(s: GameState, nation: number, rng: Rng): void {
       else if (prov.garrison.kav > 0) prov.garrison.kav--;
       else prov.garrison.inf--;
       r.disbanded = 1;
+    } else {
+      // Ohne Landtruppen wird ein Schiff abgemustert (zuerst leere Transporter)
+      const fleets = (s.fleets ?? []).filter((f) => f.owner === nation);
+      const trans = fleets.find((f) => f.ships.transporter > 0 && unitCount(f.cargo) <= (f.ships.transporter - 1) * TRANSPORT_CAPACITY);
+      const war = fleets.find((f) => f.ships.kriegsschiff > 0);
+      const f = trans ?? war;
+      if (f) {
+        if (f === trans) f.ships.transporter--;
+        else f.ships.kriegsschiff--;
+        if (f.ships.kriegsschiff + f.ships.transporter === 0) s.fleets = s.fleets.filter((x) => x !== f);
+        r.disbanded = 1;
+      }
     }
   }
 
