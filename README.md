@@ -64,9 +64,10 @@ Die fertigen `.exe`-Dateien liegen danach im Ordner `release\`. Zum direkten Sta
 | **Anbindung** | Nur Felder an Hauptstadt, Depots (am Bahnnetz) oder Häfen liefern Rohstoffe; Transportkapazität und Schiffsraum begrenzen die Menge. |
 | **Industrie** | Sägewerk, Stahlwerk, Weberei, Konservenfabrik, Maschinenfabrik, Warenmanufaktur und Waffenfabrik veredeln Rohstoffe. Arbeiter, Facharbeiter und Meister müssen ernährt werden. |
 | **Handel** | Erst mit den anderen Großmächten (Handelspartner bevorzugt, Embargos, Subventionen), dann mit dem Weltmarkt. Die eigene Handelsflotte erweitert den Laderaum. |
-| **Erfindungen** | 20 Patente vom Fruchtwechsel bis zum Schnellfeuergeschütz, die Ausbaustufen, Betriebe und Einheitengenerationen freischalten. |
+| **Erfindungen** | 22 Patente vom Fruchtwechsel bis zum Schlachtschiff, die Ausbaustufen, Betriebe sowie Einheiten- und Schiffsgenerationen freischalten. |
 | **Diplomatie** | Geschenke, Gesandtschaften und Botschaften, Handelsabkommen, Nichtangriffspakte, Bündnisse, Krieg und Frieden; Einfluss auf Kleinstaaten bis zum Anschluss. |
 | **Militär** | Infanterie, Kavallerie und Artillerie in mehreren Generationen, versorgt mit Rüstung und Proviant. Fällt eine Hauptstadt, kapituliert die Nation. |
+| **Seestreitkräfte** | Seegebiete, Kriegsschiffe in drei Generationen und Truppentransporter; Seeschlachten, Blockaden feindlicher Häfen und Landungen an fremden Küsten. |
 | **Schlachten** | Eigene Schlachten auf einem Hex-Schlachtfeld aus dem Provinzgelände selbst befehligen (Deckung, Flüsse mit Brücken und Furten, Schanzen, Flanken, Reserven) – oder automatisch berechnen lassen. |
 
 **Sieg:** Vorherrschaft (die Hälfte aller Provinzen), Eroberung aller Rivalen – oder das höchste Prestige am Ende der Epoche.
@@ -83,6 +84,7 @@ Die fertigen `.exe`-Dateien liegen danach im Ordner `release\`. Zum direkten Sta
 | W A S D / Pfeiltasten | Karte bewegen |
 | 1–8 | Reiter wechseln |
 | N | Nächste freie Kolonne |
+| F | Nächste Flotte |
 | Enter | Runde beenden |
 | F1 / F11 | Hilfe / Vollbild |
 | Schlacht: Linksklick / Tab / Enter | Einheit wählen, ziehen, angreifen / nächste Einheit / Zug beenden |
@@ -108,6 +110,7 @@ src/engine/   Spiellogik ohne Oberfläche (deterministisch, vollständig testbar
   economy.ts    Förderung, Transport, Industrie, Ernährung, Steuern, Weltmarkt
   military.ts   Truppenbefehle, Schlachten, Eroberung, Kapitulation
   tactical.ts   Taktische Schlachten: Schlachtfeld, Bewegung, Feuer, Nahkampf, Schlacht-KI
+  naval.ts      Seegebiete, Flotten, Seeschlachten, Blockaden, Landungen
   civilians.ts  Kolonnen und ihre Aufträge (Bahn, Depots, Häfen, Ausbau, Erkundung)
   diplomacy.ts  Beziehungen, Verträge, Krieg und Frieden
   ai.ts         Computergegner (Wirtschaft, Bahnbau, Handel, Militär, Diplomatie)

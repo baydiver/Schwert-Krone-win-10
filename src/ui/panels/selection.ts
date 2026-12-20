@@ -22,6 +22,7 @@ import {
 import type { App } from '../app';
 import { fmt, h, raw } from '../dom';
 import { civIcon, unitIcon } from '../icons';
+import { renderSeaZone } from './naval';
 import { confirmDialog } from '../modal';
 import { actionButton, flag, goodChip, note, row, section, stepper, unitsLine } from './common';
 
@@ -54,7 +55,8 @@ export function renderSelection(app: App): HTMLElement {
   const tile = app.selectedTile;
   const t = s.tiles[tile];
   if (t.terrain === 'wasser') {
-    root.append(section('Meer', h('p', { class: 'muted' }, 'Offenes Meer. Hier gibt es nichts zu bauen.')));
+    if (t.sea !== undefined) return renderSeaZone(app, t.sea);
+    root.append(section('Binnensee', h('p', { class: 'muted' }, 'Ein See ohne Verbindung zum offenen Meer.')));
     return root;
   }
   const owner = tileOwner(s, tile);

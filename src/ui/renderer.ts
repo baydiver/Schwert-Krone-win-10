@@ -1,7 +1,8 @@
 import { BUILDING_IDS, NEUTRAL_COLOR, TERRAINS, UNIT_TYPES, unitCount } from '../engine/data';
 import { adjacency, hexCorners, pixelToTile, sharedEdge, SQRT3, tileCenter } from '../engine/hex';
-import type { GameState } from '../engine/types';
-import { connectedTiles, tileOwner, tileYield } from '../engine/world';
+import { zonePath } from '../engine/naval';
+import type { Fleet, GameState } from '../engine/types';
+import { blockadedZones, connectedTiles, hasTech, homePortTiles, tileBlockaded, tileOwner, tileYield } from '../engine/world';
 import { civImage, goodImage, miscImage } from './icons';
 import { MapEffects } from './render/effects';
 import { alpha, mix, seasonOf, seeded, shade, terrainColor, TERRAIN_HEIGHT, type Season } from './render/palette';
@@ -13,6 +14,7 @@ import {
   drawOilSeep,
   drawPort,
   drawRichVein,
+  drawShip,
   drawSoldier,
   drawTerrainDetail,
   drawTown,
@@ -70,6 +72,8 @@ export class MapRenderer {
   selectedTile = -1;
   railMode = false;
   railPreviewOk: ((tile: number) => boolean) | null = null;
+  /** Flotte, für die gerade ein Kurs gewählt wird */
+  fleetMode: number | null = null;
   showLabels = true;
   private animationsOn = true;
   private terrainLayer: HTMLCanvasElement | null = null;
@@ -441,11 +445,13 @@ export class MapRenderer {
     if (anim) this.effects.drawClouds(ctx);
     this.drawSelection(s, ctx, now);
     this.drawOrders(s, ctx, now);
+    this.drawFleetCourses(s, ctx, now);
     if (anim) this.effects.drawTrainsAndSmoke(ctx);
 
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawBattles(s, ctx);
     this.drawArmies(s, ctx);
+    this.drawFleets(s, ctx, now);
     this.drawCivilians(s, ctx, now);
     if (this.showLabels) this.drawLabels(s, ctx);
     drawVignette(ctx, vw, vh);
@@ -940,6 +946,31 @@ export class MapRenderer {
       }
     }
 
+    // Grenzen der Seegebiete
+    if (s.seaZones?.length) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(225,238,250,0.42)';
+      ctx.lineWidth = 1.3;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      for (let i = 0; i < s.tiles.length; i++) {
+        const z = s.tiles[i].sea;
+        if (z === undefined) continue;
+        const [cx, cy] = this.center(s, i);
+        const pts = hexCorners(cx, cy, HEX);
+        for (const nb of adj[i]) {
+          if (nb < i) continue;
+          const z2 = s.tiles[nb].sea;
+          if (z2 === undefined || z2 === z) continue;
+          const e = sharedEdge(s.width, i, nb);
+          ctx.moveTo(pts[e][0], pts[e][1]);
+          ctx.lineTo(pts[(e + 1) % 6][0], pts[(e + 1) % 6][1]);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // Provinzstädte
     for (const p of s.provinces) {
       if (p.owner >= 0 && s.nations[p.owner].capitalTile === p.center) continue;
@@ -980,8 +1011,154 @@ export class MapRenderer {
     }
   }
 
+  private zoneOutline(s: GameState, ctx: CanvasRenderingContext2D, zone: number): void {
+    const adj = adjacency(s.width, s.height);
+    ctx.beginPath();
+    for (const i of s.seaZones[zone].tiles) {
+      const [cx, cy] = this.center(s, i);
+      const pts = hexCorners(cx, cy, HEX);
+      for (const nb of adj[i]) {
+        if (s.tiles[nb].sea === zone) continue;
+        const e = sharedEdge(s.width, i, nb);
+        ctx.moveTo(pts[e][0], pts[e][1]);
+        ctx.lineTo(pts[(e + 1) % 6][0], pts[(e + 1) % 6][1]);
+      }
+    }
+  }
+
+  /** Bildschirmposition einer Flotte (mehrere Nationen im selben Gebiet nebeneinander). */
+  fleetAnchor(s: GameState, f: Fleet): [number, number] {
+    const owners = [...new Set(s.fleets.filter((o) => o.zone === f.zone).map((o) => o.owner))].sort((a, b) => a - b);
+    const k = owners.indexOf(f.owner);
+    const [wx, wy] = this.center(s, s.seaZones[f.zone].center);
+    const off = (k - (owners.length - 1) / 2) * 34;
+    return [wx + off, wy];
+  }
+
+  private drawFleetCourses(s: GameState, ctx: CanvasRenderingContext2D, now: number): void {
+    for (const f of s.fleets) {
+      if (f.owner !== s.player) continue;
+      const pts: Array<[number, number]> = [this.fleetAnchor(s, f)];
+      if (f.dest !== null) for (const z of zonePath(s, f.zone, f.dest)) pts.push(this.center(s, s.seaZones[z].center));
+      if (pts.length > 1) {
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.stroke();
+        ctx.strokeStyle = '#1f4f8f';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([8, 6]);
+        if (this.animationsOn) ctx.lineDashOffset = -now * 20;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const [ex, ey] = pts[pts.length - 1];
+        ctx.fillStyle = '#1f4f8f';
+        ctx.strokeStyle = 'white';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      if (f.landing !== null) {
+        const [ax, ay] = pts[pts.length - 1];
+        const [bx, by] = this.center(s, s.provinces[f.landing].center);
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(bx, by);
+        ctx.stroke();
+        ctx.strokeStyle = '#b3261e';
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([7, 5]);
+        if (this.animationsOn) ctx.lineDashOffset = -now * 24;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const ang = Math.atan2(by - ay, bx - ax);
+        ctx.fillStyle = '#b3261e';
+        ctx.beginPath();
+        ctx.moveTo(bx + Math.cos(ang) * 4, by + Math.sin(ang) * 4);
+        ctx.lineTo(bx - Math.cos(ang - 0.6) * 11, by - Math.sin(ang - 0.6) * 11);
+        ctx.lineTo(bx - Math.cos(ang + 0.6) * 11, by - Math.sin(ang + 0.6) * 11);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  }
+
+  private drawFleets(s: GameState, ctx: CanvasRenderingContext2D, now: number): void {
+    if (!s.fleets?.length) return;
+    const [vw, vh] = this.viewSize();
+    // Je Gebiet und Nation zusammenfassen
+    const groups = new Map<string, { owner: number; zone: number; war: number; trans: number; cargo: number; anchor: [number, number] }>();
+    for (const f of s.fleets) {
+      const key = `${f.zone}:${f.owner}`;
+      const g = groups.get(key) ?? { owner: f.owner, zone: f.zone, war: 0, trans: 0, cargo: 0, anchor: this.fleetAnchor(s, f) };
+      g.war += f.ships.kriegsschiff;
+      g.trans += f.ships.transporter;
+      g.cargo += unitCount(f.cargo);
+      groups.set(key, g);
+    }
+    for (const g of groups.values()) {
+      const [x, y] = this.toScreen(g.anchor[0], g.anchor[1]);
+      if (x < -60 || y < -60 || x > vw + 60 || y > vh + 60) continue;
+      const n = s.nations[g.owner];
+      const sc = Math.max(0.55, Math.min(1.3, this.zoom * 0.95));
+      const bob = this.animationsOn ? Math.sin(now * 1.6 + g.zone) * 1.2 : 0;
+      const warKind = hasTech(n, 'schlachtschiff') ? 'schlacht' : hasTech(n, 'panzerschiff') ? 'panzer' : 'fregatte';
+      const transKind = hasTech(n, 'dampfschiff') ? 'dampfer' : 'segler';
+      if (g.trans > 0) drawShip(ctx, transKind, x + (g.war > 0 ? 10 : 0) * sc, y + 6 * sc + bob * 0.7, sc * 0.85, n.color, -1);
+      if (g.war > 0) drawShip(ctx, warKind, x - (g.trans > 0 ? 6 : 0) * sc, y + bob, sc, n.color, 1);
+      const label = g.war > 0 && g.trans > 0 ? `${g.war}+${g.trans}` : String(g.war || g.trans);
+      this.drawCountPill(ctx, x, y + 14 * sc, label + (g.cargo ? ` · ${g.cargo}⚑` : ''), n.color, 0);
+    }
+    // Blockierte eigene Häfen
+    const me = s.player;
+    if (!s.nations[me].alive) return;
+    const blocked = blockadedZones(s, me);
+    if (!blocked.size) return;
+    const img = miscImage('anchor');
+    for (const t of homePortTiles(s, me)) {
+      if (!tileBlockaded(s, t, blocked)) continue;
+      const [wx, wy] = this.center(s, t);
+      const [px, py] = this.toScreen(wx, wy);
+      ctx.fillStyle = '#b3261e';
+      ctx.strokeStyle = 'white';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px - 14, py - 14, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (img.complete) ctx.drawImage(img, px - 21, py - 21, 14, 14);
+    }
+  }
+
   private drawSelection(s: GameState, ctx: CanvasRenderingContext2D, now: number): void {
     const pulse = this.animationsOn ? 0.75 + 0.25 * Math.sin(now * 3.2) : 1;
+    const selZone = this.selectedTile >= 0 ? s.tiles[this.selectedTile].sea : undefined;
+    if (selZone !== undefined) {
+      this.zoneOutline(s, ctx, selZone);
+      ctx.strokeStyle = `rgba(255,250,230,${0.9 * pulse})`;
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+    if (this.fleetMode !== null && this.hoverTile >= 0 && s.tiles[this.hoverTile].sea !== undefined) {
+      const hz = s.tiles[this.hoverTile].sea!;
+      for (const i of s.seaZones[hz].tiles) {
+        const [cx, cy] = this.center(s, i);
+        this.hexPath(ctx, cx, cy, HEX + 0.5);
+        ctx.fillStyle = 'rgba(255,248,215,0.16)';
+        ctx.fill();
+      }
+      this.zoneOutline(s, ctx, hz);
+      ctx.strokeStyle = 'rgba(255,240,190,0.9)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
     if (this.selectedTile >= 0) {
       const prov = s.tiles[this.selectedTile].province;
       if (prov >= 0) {
@@ -1076,6 +1253,14 @@ export class MapRenderer {
       const [x, y] = this.toScreen(wx, wy);
       const size = Math.max(16, 22 * this.zoom);
       ctx.drawImage(img, x - size / 2 + 18 * this.zoom, y - size - 10 * this.zoom, size, size);
+    }
+    for (const b of s.navalBattles ?? []) {
+      const z = s.seaZones[b.zone];
+      if (!z) continue;
+      const [wx, wy] = this.center(s, z.center);
+      const [x, y] = this.toScreen(wx, wy);
+      const size = Math.max(16, 22 * this.zoom);
+      ctx.drawImage(img, x - size / 2, y - size - 24 * this.zoom, size, size);
     }
   }
 

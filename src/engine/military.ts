@@ -2,6 +2,7 @@ import { emptyUnits, unitCount } from './data';
 import { removeTreaties } from './diplomacy';
 import { addLog } from './log';
 import type { Rng } from './rng';
+import { reembark } from './naval';
 import type { BattleOutcome } from './tactical';
 import type { BattleReport, GameState, MilitaryOrder, Units } from './types';
 import { armyAttack, armyDefense, isAtWar, nationName } from './world';
@@ -45,7 +46,10 @@ export function provinceDefensePower(s: GameState, province: number, attackerArt
 }
 
 /** Führt eine Schlacht aus. Die übergebenen Einheiten werden verändert (Überlebende). */
-export function fightBattle(s: GameState, attacker: number, att: Units, province: number, rng: Rng): BattleReport {
+/** Kampfkraft bei einer Landung von See aus */
+export const LANDING_FACTOR = 0.8;
+
+export function fightBattle(s: GameState, attacker: number, att: Units, province: number, rng: Rng, attackFactor = 1): BattleReport {
   const p = s.provinces[province];
   const defender = p.owner;
   const attN = s.nations[attacker];
@@ -67,7 +71,7 @@ export function fightBattle(s: GameState, attacker: number, att: Units, province
   for (let round = 0; round < 4; round++) {
     if (unitCount(att) === 0 || unitCount(def) === 0) break;
     const fort = p.fort * 0.25 * Math.max(0.2, 1 - 0.15 * att.art);
-    const aP = armyAttack(attN, att) * rng.range(0.75, 1.25);
+    const aP = armyAttack(attN, att) * attackFactor * rng.range(0.75, 1.25);
     const dP = armyDefense(defN, def) * (1 + terrain + fort) * rng.range(0.75, 1.25);
     applyLosses(def, aP / 7, rng, report.defenderLost);
     applyLosses(att, dP / 7, rng, report.attackerLost);
@@ -105,6 +109,7 @@ export function capitulate(s: GameState, loser: number, winner: number): void {
     removeTreaties(s, loser, other.id);
   }
   s.orders = s.orders.filter((o) => o.owner !== loser);
+  s.fleets = s.fleets.filter((f) => f.owner !== loser);
   s.proposals = s.proposals.filter((p) => p.from !== loser && p.to !== loser);
   addLog(s, 'war', `${L.title} kapituliert! ${W.name} übernimmt alle Provinzen.`, [loser, winner]);
 }
@@ -130,9 +135,12 @@ function defenderRetreatTarget(s: GameState, province: number): number {
 /** Ein Angriff, der am Rundenende ausgeführt wird (Truppen sind bereits unterwegs). */
 export interface PendingAttack {
   owner: number;
+  /** Ausgangsprovinz; -1 bei einer Landung von See */
   from: number;
   to: number;
   units: Units;
+  /** Flotte, von der aus gelandet wird */
+  fleet?: number;
 }
 
 /**
@@ -198,9 +206,16 @@ export function settleAttack(s: GameState, a: PendingAttack, rng: Rng, outcome?:
     addUnits(target.garrison, a.units);
     return null;
   }
-  if (kind === 'blocked') {
+  const sendBack = (u: Units) => {
+    if (a.fleet !== undefined) {
+      reembark(s, a.fleet, u);
+      return;
+    }
     const back = retreatTarget(s, attacker, a.from);
-    if (back >= 0) addUnits(s.provinces[back].garrison, a.units);
+    if (back >= 0) addUnits(s.provinces[back].garrison, u);
+  };
+  if (kind === 'blocked') {
+    sendBack(a.units);
     return null;
   }
   const defender = target.owner;
@@ -221,11 +236,13 @@ export function settleAttack(s: GameState, a: PendingAttack, rng: Rng, outcome?:
       captured: outcome.attackerWon && unitCount(outcome.attacker) > 0,
       tactical: true,
     };
+    if (a.fleet !== undefined) report.landing = true;
     a.units = { ...outcome.attacker };
     if (outcome.defenderRetreated && unitCount(outcome.defender) > 0) defenderEscaped = { ...outcome.defender };
     target.garrison = outcome.attackerWon ? emptyUnits() : { ...outcome.defender };
   } else {
-    report = fightBattle(s, attacker, a.units, target.id, rng);
+    report = fightBattle(s, attacker, a.units, target.id, rng, a.fleet !== undefined ? LANDING_FACTOR : 1);
+    if (a.fleet !== undefined) report.landing = true;
   }
   const attName = s.nations[attacker].name;
   if (report.captured) {
@@ -237,10 +254,10 @@ export function settleAttack(s: GameState, a: PendingAttack, rng: Rng, outcome?:
     transferProvince(s, target.id, attacker, a.units);
     s.nations[attacker].victories++;
     if (defender >= 0) {
-      addLog(s, 'battle', `${attName} erobert ${target.name} von ${s.nations[defender].name}.`, [attacker, defender]);
+      addLog(s, 'battle', `${attName} erobert ${target.name} von ${s.nations[defender].name}${a.fleet !== undefined ? ' mit einer Landung' : ''}.`, [attacker, defender]);
       if (wasCapital) capitulate(s, defender, attacker);
     } else {
-      addLog(s, 'battle', `${attName} besetzt den Kleinstaat ${target.name}.`, [attacker]);
+      addLog(s, 'battle', `${attName} besetzt den Kleinstaat ${target.name}${a.fleet !== undefined ? ' von See aus' : ''}.`, [attacker]);
     }
   } else {
     const lostA = unitCount(report.attackerLost);
@@ -248,11 +265,10 @@ export function settleAttack(s: GameState, a: PendingAttack, rng: Rng, outcome?:
     addLog(
       s,
       'battle',
-      `Angriff von ${attName} auf ${target.name} (${nationName(s, defender)}) abgewehrt. Verluste: ${lostA} zu ${lostD}.`,
+      `${a.fleet !== undefined ? 'Landung' : 'Angriff'} von ${attName} ${a.fleet !== undefined ? 'in' : 'auf'} ${target.name} (${nationName(s, defender)}) abgewehrt. Verluste: ${lostA} zu ${lostD}.`,
       defender >= 0 ? [attacker, defender] : [attacker],
     );
-    const back = retreatTarget(s, attacker, a.from);
-    if (back >= 0) addUnits(s.provinces[back].garrison, a.units);
+    sendBack(a.units);
   }
   return report;
 }

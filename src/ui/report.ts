@@ -6,6 +6,7 @@ import { fmt, h } from './dom';
 import { showModal } from './modal';
 import { financeSection } from './panels/chronicle';
 import { flag, unitsLine } from './panels/common';
+import { navalBattleRows } from './panels/naval';
 import { setSetting } from './storage';
 
 export function showTurnReport(app: App, fromTurn: number): void {
@@ -30,7 +31,7 @@ export function showTurnReport(app: App, fromTurn: number): void {
         h(
           'div',
           { class: `battle ${won ? 'won' : 'lost'}` },
-          h('b', null, `${b.provinceName}: ${won ? 'Sieg' : 'Niederlage'}`),
+          h('b', null, `${b.provinceName}: ${won ? 'Sieg' : 'Niederlage'}${b.landing ? ' (Landung)' : ''}`),
           h('span', { class: 'small' }, ` – ${nationName(s, b.attacker)} gegen ${nationName(s, b.defender)}. Verluste: `),
           unitsLine(b.attackerLost, '0'),
           h('span', { class: 'small' }, ' zu '),
@@ -39,6 +40,11 @@ export function showTurnReport(app: App, fromTurn: number): void {
       );
     }
   }
+  const naval = (s.navalBattles ?? []).filter((b) => b.attacker === me || b.defender === me);
+  if (naval.length) {
+    body.append(h('h4', null, 'Seeschlachten'), ...navalBattleRows(s, naval));
+  }
+  if (n.blockaded) body.append(h('p', { class: 'note bad' }, 'Deine Heimathäfen sind blockiert: Seehandel und Verschiffung ruhen, bis die Blockade gebrochen ist.'));
   if (proposals.length) {
     body.append(h('p', { class: 'note info' }, `${proposals.length} diplomatische${proposals.length > 1 ? ' Angebote warten' : 's Angebot wartet'} auf deine Antwort (Reiter Diplomatie).`));
   }

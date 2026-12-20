@@ -1,4 +1,4 @@
-import type { BuildingId, CivType, GoodId, Stock, TerrainId, UnitType, Units } from './types';
+import type { BuildingId, CivType, GoodId, ShipType, Stock, TerrainId, UnitType, Units } from './types';
 
 export const START_YEAR = 1850;
 
@@ -172,6 +172,43 @@ export const UNIT_GENERATIONS: Record<UnitType, Array<{ name: string; tech: stri
   ],
 };
 
+export interface ShipDef {
+  id: ShipType;
+  name: string;
+  plural: string;
+  attack: number;
+  defense: number;
+  cost: Partial<Stock>;
+  money: number;
+  upkeep: number;
+}
+
+export const SHIPS: Record<ShipType, ShipDef> = {
+  kriegsschiff: { id: 'kriegsschiff', name: 'Kriegsschiff', plural: 'Kriegsschiffe', attack: 3, defense: 3, cost: { bauholz: 2, stahl: 2, maschinen: 1, ruestung: 1 }, money: 150, upkeep: 4 },
+  transporter: { id: 'transporter', name: 'Transporter', plural: 'Transporter', attack: 0, defense: 1, cost: { bauholz: 2, stahl: 1 }, money: 80, upkeep: 2 },
+};
+export const SHIP_TYPES: ShipType[] = ['kriegsschiff', 'transporter'];
+
+export const SHIP_GENERATIONS: Record<ShipType, Array<{ name: string; tech: string | null }>> = {
+  kriegsschiff: [
+    { name: 'Fregatte', tech: null },
+    { name: 'Panzerfregatte', tech: 'panzerschiff' },
+    { name: 'Schlachtschiff', tech: 'schlachtschiff' },
+  ],
+  transporter: [
+    { name: 'Transportsegler', tech: null },
+    { name: 'Truppendampfer', tech: 'dampfschiff' },
+  ],
+};
+/** Truppen je Transporter */
+export const TRANSPORT_CAPACITY = 4;
+/** Seegebiete, die eine Flotte je Runde durchfährt (mit Dampfschifffahrt eines mehr) */
+export const FLEET_SPEED = 2;
+
+export function emptyShips(): Record<ShipType, number> {
+  return { kriegsschiff: 0, transporter: 0 };
+}
+
 /** Jeweils 3 Einheiten verbrauchen eine Konserve Proviant pro Runde. */
 export const UNITS_PER_RATION = 3;
 /** Kampfkraft eines unversorgten Heeres */
@@ -244,6 +281,8 @@ export const TECHS: TechDef[] = [
   { id: 'elektrizitaet', name: 'Elektrizität', year: 1880, cost: 1500, description: 'Alle Betriebe: Kapazität +50 %.' },
   { id: 'mg', name: 'Maschinengewehr', year: 1885, cost: 1200, description: 'Infanterie wird zu Schützen: Verteidigung +2.' },
   { id: 'schnellfeuer', name: 'Schnellfeuergeschütze', year: 1888, cost: 1300, description: 'Artillerie: Angriff +2, Verteidigung +1.' },
+  { id: 'panzerschiff', name: 'Panzerschiffe', year: 1861, cost: 900, description: 'Kriegsschiffe werden zu Panzerfregatten: Angriff +2, Verteidigung +3.' },
+  { id: 'schlachtschiff', name: 'Schlachtschiffe', year: 1884, cost: 1400, description: 'Kriegsschiffe werden zu Schlachtschiffen: Angriff +3, Verteidigung +3.' },
 ];
 
 export const TECH_BY_ID: Record<string, TechDef> = Object.fromEntries(TECHS.map((t) => [t.id, t]));

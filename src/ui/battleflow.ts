@@ -3,7 +3,7 @@
  * Einstellung – taktisch ausgetragen oder automatisch berechnet.
  */
 import { unitCount, TERRAINS } from '../engine/data';
-import { provinceDefensePower, type PendingAttack } from '../engine/military';
+import { LANDING_FACTOR, provinceDefensePower, type PendingAttack } from '../engine/military';
 import { createBattle, type Side } from '../engine/tactical';
 import { battleSeed, nextBattle, settleNext, type TurnProgress } from '../engine/turn';
 import type { GameState, Units } from '../engine/types';
@@ -49,7 +49,7 @@ export function runBattles(s: GameState, tp: TurnProgress, hooks: BattleFlowHook
     hooks.onBattle(a);
     const fight = () => {
       const humanSide: Side = a.owner === s.player ? 0 : 1;
-      const b = createBattle(s, a.owner, a.units, a.to, battleSeed(tp), humanSide);
+      const b = createBattle(s, a.owner, a.units, a.to, battleSeed(tp), humanSide, a.fleet !== undefined);
       openBattle({
         battle: b,
         season: seasonOf(s.turn),
@@ -91,7 +91,7 @@ function askBattle(s: GameState, a: PendingAttack, fight: () => void, auto: () =
   const attacking = a.owner === s.player;
   const attN = s.nations[a.owner];
   const defName = nationName(s, p.owner);
-  const attPower = armyAttack(attN, a.units);
+  const attPower = armyAttack(attN, a.units) * (a.fleet !== undefined ? LANDING_FACTOR : 1);
   const defPower = provinceDefensePower(s, p.id, a.units.art);
   const odds = oddsText(attPower / Math.max(0.1, defPower));
   const hasRiver = p.tiles.some((t) => s.tiles[t].river);
@@ -104,7 +104,13 @@ function askBattle(s: GameState, a: PendingAttack, fight: () => void, auto: () =
     h(
       'p',
       null,
-      attacking ? `Eure Truppen greifen ${p.name} (${defName}) an.` : `${attN.name} greift eure Provinz ${p.name} an!`,
+      a.fleet !== undefined
+        ? attacking
+          ? `Eure Truppen landen an der Küste von ${p.name} (${defName}).`
+          : `${attN.name} landet Truppen an der Küste eurer Provinz ${p.name}!`
+        : attacking
+          ? `Eure Truppen greifen ${p.name} (${defName}) an.`
+          : `${attN.name} greift eure Provinz ${p.name} an!`,
     ),
     h(
       'div',
@@ -117,7 +123,7 @@ function askBattle(s: GameState, a: PendingAttack, fight: () => void, auto: () =
     h('p', { class: `ask-odds ${odds.cls}` }, odds.text),
     h('p', { class: 'muted small' }, 'Selbst befehligen: Ihr führt die Truppen auf einem eigenen Schlachtfeld. Automatisch: Das Ergebnis wird sofort berechnet. Die Voreinstellung lässt sich im Menü ändern.'),
   );
-  showModal(`Schlacht um ${p.name}`, body, [
+  showModal(a.fleet !== undefined ? `Landung bei ${p.name}` : `Schlacht um ${p.name}`, body, [
     { label: 'Automatisch berechnen', onClick: auto },
     { label: 'Selbst befehligen', primary: true, onClick: fight },
   ], { dismissable: false });

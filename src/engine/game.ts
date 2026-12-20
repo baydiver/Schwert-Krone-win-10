@@ -1,7 +1,8 @@
 import { generateWorld } from './mapgen';
+import { generateSeaZones } from './naval';
 import { prestige } from './score';
 import type { GameSettings, GameState } from './types';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export function newGame(settings: GameSettings): GameState {
   const s = generateWorld(settings);
@@ -20,6 +21,13 @@ export function deserialize(text: string): GameState {
   const data = JSON.parse(text) as GameState;
   if (!data || typeof data !== 'object' || !Array.isArray(data.tiles) || !Array.isArray(data.nations)) {
     throw new Error('Keine gültige Spielstanddatei.');
+  }
+  // Spielstände der Version 2 erhalten Seegebiete und eine leere Flotte
+  if (data.version === 2) {
+    data.seaZones = generateSeaZones(data);
+    data.fleets = [];
+    data.navalBattles = [];
+    data.version = 3;
   }
   if (data.version !== SAVE_VERSION) {
     throw new Error(

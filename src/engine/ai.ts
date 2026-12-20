@@ -23,7 +23,7 @@ import {
   upgradeCost,
   fortCost,
 } from './actions';
-import { BUILDINGS, BUILDING_IDS, CIV_TYPES, GOODS, GOOD_IDS, LEGATION_COST, MINOR_LEGATION_COST, TECHS, unitCount, yearOf } from './data';
+import { BUILDINGS, BUILDING_IDS, CIV_TYPES, GOODS, GOOD_IDS, LEGATION_COST, MINOR_LEGATION_COST, SHIPS, TECHS, unitCount, yearOf } from './data';
 import { civiliansOf, civilianCost, jobOptions, orderJob, railPlan, recruitCivilian, recruitCivilianCheck } from './civilians';
 import {
   aiAccepts,
@@ -41,7 +41,20 @@ import {
 } from './diplomacy';
 import { foodNeed, plannedProduction, rationNeed, rawProduction } from './economy';
 import { adjacency, hexDistance } from './hex';
-import { canAttack, provinceDefensePower } from './military';
+import { canAttack, LANDING_FACTOR, provinceDefensePower } from './military';
+import {
+  buildWarship,
+  buildWarshipCheck,
+  fleetCapacity,
+  fleetsIn,
+  loadTroops,
+  ownCoast,
+  provinceZones,
+  setCourse,
+  setLanding,
+  unloadTroops,
+  zonePath,
+} from './naval';
 import type { Rng } from './rng';
 import type { Civilian, CivType, GameState, GoodId, JobKind, Nation, ProposalType, Stock, TreatyType, Units } from './types';
 import {
@@ -51,7 +64,11 @@ import {
   buildingOutputMult,
   buyPrice,
   connectedTiles,
+  tileSeaZones,
+  fleetsOf,
+  fleetStrength,
   hasHomePort,
+  homeZones,
   hasTreaty,
   influenceOf,
   isAtWar,
@@ -83,10 +100,12 @@ const TECH_PRIORITY = [
   'geschuetze',
   'oelbohrung',
   'dynamit',
+  'panzerschiff',
   'kunstduenger',
   'elektrizitaet',
   'mg',
   'schnellfeuer',
+  'schlachtschiff',
 ];
 
 function baseReserve(s: GameState, n: Nation): number {
@@ -126,6 +145,7 @@ export function runAi(s: GameState, nation: number, rng: Rng): void {
   aiCivilians(s, n);
   aiShips(s, n);
   aiMilitary(s, n, rng);
+  aiNavy(s, n);
   aiExpansion(s, n, rng);
   aiTrade(s, n);
 }
@@ -212,6 +232,27 @@ function chooseJob(
       return null;
     }
     case 'pioniere': {
+      // Heimathafen für Handels- und Kriegsflotte an der offenen See
+      const oceanCoast = (t: number) => isCoastal(s, t) && tileSeaZones(s, t).length > 0;
+      const homePortJob = (): JobChoice | null => {
+        if (hasHomePort(s, n.id, net)) return null;
+        const coastOnNet = tiles.find((t) => net[t] && t !== n.capitalTile && !s.tiles[t].structure && oceanCoast(t) && !claimed.has(t));
+        if (coastOnNet !== undefined) {
+          const c = valid({ tile: coastOnNet, kind: 'hafen' });
+          if (c) return c;
+        }
+        let bestCoast = -1;
+        let bestLen = 7;
+        for (const t of tiles) {
+          if (!oceanCoast(t) || claimed.has(t) || s.tiles[t].structure) continue;
+          const plan = railPlan(s, n.id, t);
+          if (plan && plan.length > 0 && plan.length < bestLen) {
+            bestLen = plan.length;
+            bestCoast = t;
+          }
+        }
+        return bestCoast >= 0 ? valid({ tile: bestCoast, kind: 'bahn' }) : null;
+      };
       // a) Depot an einer Strecke, die viele nicht angebundene Felder erreicht
       let best: JobChoice | null = null;
       let bestScore = 2;
@@ -225,6 +266,11 @@ function chooseJob(
         }
       }
       if (valid(best)) return best;
+      // Nach den ersten Jahren hat der Heimathafen Vorrang vor weiteren Strecken
+      if (s.turn >= 6) {
+        const c = homePortJob();
+        if (c) return c;
+      }
       // b) Bahnstrecke zu einem lohnenden, noch nicht angebundenen Gebiet
       best = null;
       bestScore = 0;
@@ -241,27 +287,10 @@ function chooseJob(
         }
       }
       if (valid(best)) return best;
-      // c) Heimathafen für die Handelsflotte, falls die Hauptstadt nicht an der Küste liegt
-      if (!hasHomePort(s, n.id, net)) {
-        const coastOnNet = tiles.find((t) => net[t] && t !== n.capitalTile && !s.tiles[t].structure && isCoastal(s, t) && !claimed.has(t));
-        if (coastOnNet !== undefined) {
-          const c = valid({ tile: coastOnNet, kind: 'hafen' });
-          if (c) return c;
-        }
-        let bestCoast = -1;
-        let bestLen = 6;
-        for (const t of tiles) {
-          if (!isCoastal(s, t) || claimed.has(t) || s.tiles[t].structure) continue;
-          const plan = railPlan(s, n.id, t);
-          if (plan && plan.length > 0 && plan.length < bestLen) {
-            bestLen = plan.length;
-            bestCoast = t;
-          }
-        }
-        if (bestCoast >= 0) {
-          const c = valid({ tile: bestCoast, kind: 'bahn' });
-          if (c) return c;
-        }
+      // c) Heimathafen (falls noch nicht in der Frühphase gebaut)
+      {
+        const c = homePortJob();
+        if (c) return c;
       }
       // d) Hafen in Gebieten ohne Bahnverbindung
       if (hasHomePort(s, n.id, net)) {
@@ -738,6 +767,126 @@ function aiMilitary(s: GameState, n: Nation, rng: Rng): void {
       surplus -= take;
     }
     if (unitCount(u) > 0) orderMove(s, n.id, p.id, bestNb, u);
+  }
+}
+
+// ---------------- Flotte ----------------
+
+function aiNavy(s: GameState, n: Nation): void {
+  const zones = homeZones(s, n.id);
+  const foes = enemies(s, n);
+  const mine = fleetsOf(s, n.id);
+  const war = mine.reduce((a, f) => a + f.ships.kriegsschiff, 0);
+  const trans = mine.reduce((a, f) => a + f.ships.transporter, 0);
+  if (!zones.length && !mine.length) return;
+  // Schiffbau
+  if (zones.length) {
+    const coastal = s.provinces.filter((p) => p.owner === n.id && provinceZones(s, p.id).length > 0).length;
+    const foeNavy = foes.reduce((a, o) => a + fleetsOf(s, o).reduce((b, f) => b + f.ships.kriegsschiff, 0), 0);
+    const wantWar = Math.min(8, Math.round(coastal / 4 + n.ai.aggression * 2) + (foes.length ? 1 + Math.ceil(foeNavy * 0.8) : 0));
+    const army = unitCount(totalUnits(s, n.id));
+    const wantTrans = foes.length && army >= 10 ? 2 : 0;
+    const res = reserve(s, n);
+    if (war < wantWar && n.treasury > res + SHIPS.kriegsschiff.money + 150 && buildWarshipCheck(s, n.id, 'kriegsschiff').ok) {
+      buildWarship(s, n.id, 'kriegsschiff');
+    } else if (trans < wantTrans && n.treasury > res + SHIPS.transporter.money + 100 && buildWarshipCheck(s, n.id, 'transporter').ok) {
+      buildWarship(s, n.id, 'transporter');
+    }
+  }
+  const home = zones[0] ?? -1;
+  // Beladene Flotten ohne Auftrag ausschiffen (z. B. nach Friedensschluss)
+  for (const f of fleetsOf(s, n.id)) {
+    if (unitCount(f.cargo) === 0 || f.landing !== null || f.dest !== null) continue;
+    const coast = ownCoast(s, f);
+    if (coast.length) unloadTroops(s, n.id, f.id, coast[0].id);
+    else if (home >= 0) setCourse(s, n.id, f.id, home);
+  }
+  if (foes.length) aiInvasion(s, n);
+  // Kriegsflotten: feindliche Häfen blockieren oder heimkehren
+  for (const f of fleetsOf(s, n.id)) {
+    if (f.landing !== null || unitCount(f.cargo) > 0 || f.dest !== null) continue;
+    if (f.ships.kriegsschiff > 0 && foes.length) {
+      const mineStr = fleetStrength(s, f);
+      let best = -1;
+      let bestScore = -Infinity;
+      for (const o of foes) {
+        for (const z of homeZones(s, o)) {
+          const enemyStr = fleetsIn(s, z)
+            .filter((x) => x.owner === o)
+            .reduce((a, x) => a + fleetStrength(s, x), 0);
+          if (mineStr < enemyStr * (1.3 - n.ai.aggression * 0.4)) continue;
+          const dist = z === f.zone ? 0 : zonePath(s, f.zone, z).length;
+          if (z !== f.zone && dist === 0) continue;
+          const score = -dist - enemyStr * 0.05;
+          if (score > bestScore) {
+            bestScore = score;
+            best = z;
+          }
+        }
+      }
+      if (best >= 0) {
+        if (best !== f.zone) setCourse(s, n.id, f.id, best);
+        continue;
+      }
+    }
+    if (home >= 0 && !zones.includes(f.zone)) setCourse(s, n.id, f.id, home);
+  }
+}
+
+/** Landung in einer schwach verteidigten feindlichen Küstenprovinz. */
+function aiInvasion(s: GameState, n: Nation): void {
+  const foes = enemies(s, n);
+  for (const f of fleetsOf(s, n.id)) {
+    if (!f.ships.transporter || unitCount(f.cargo) > 0 || f.landing !== null || f.dest !== null) continue;
+    const sources = ownCoast(s, f)
+      .map((p) => ({ p, avail: availableUnits(s, p.id) }))
+      .filter((x) => unitCount(x.avail) > 1)
+      .sort((a, b) => unitCount(b.avail) - unitCount(a.avail));
+    if (!sources.length) continue;
+    const src = sources[0];
+    // Was passt in die Transporter? (eine Einheit bleibt zurück)
+    const cap = Math.min(fleetCapacity(f), unitCount(src.avail) - 1);
+    const load: Units = { inf: 0, kav: 0, art: 0 };
+    let left = cap;
+    const pool = { ...src.avail };
+    while (left > 0) {
+      let moved = false;
+      for (const t of ['inf', 'art', 'kav'] as const) {
+        if (left > 0 && pool[t] > 0) {
+          pool[t]--;
+          load[t]++;
+          left--;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    const power = armyAttack(n, load) * LANDING_FACTOR;
+    let best: { zone: number; province: number; score: number } | null = null;
+    for (const z of s.seaZones) {
+      const dist = z.id === f.zone ? 0 : zonePath(s, f.zone, z.id).length;
+      if (z.id !== f.zone && dist === 0) continue;
+      if (dist > 6) continue;
+      for (const pid of z.coast) {
+        const p = s.provinces[pid];
+        if (p.owner < 0 || !foes.includes(p.owner) || !canAttack(s, n.id, pid)) continue;
+        const def = provinceDefensePower(s, pid, load.art);
+        if (power < def * 1.5 + 1) continue;
+        const capital = s.nations[p.owner].capital === pid ? 25 : 0;
+        const score = capital + p.tiles.length * 0.5 - dist * 2 - def;
+        if (!best || score > best.score) best = { zone: z.id, province: pid, score };
+      }
+    }
+    if (!best) continue;
+    loadTroops(s, n.id, f.id, src.p.id, load);
+    if (best.zone !== f.zone) setCourse(s, n.id, f.id, best.zone);
+    setLanding(s, n.id, f.id, best.province);
+    // Geleitschutz: Kriegsschiffe im selben Gebiet fahren mit
+    for (const e of fleetsOf(s, n.id)) {
+      if (e.id === f.id || e.zone !== f.zone || e.dest !== null || e.ships.kriegsschiff === 0 || unitCount(e.cargo) > 0) continue;
+      if (best.zone !== e.zone) setCourse(s, n.id, e.id, best.zone);
+    }
+    return;
   }
 }
 

@@ -3,6 +3,7 @@ import { civiliansOf, jobOptions, orderJob, railPlan } from '../engine/civilians
 import { CIVILIANS, GOODS, seasonName, TERRAINS, unitCount } from '../engine/data';
 import { hexDistance } from '../engine/hex';
 import type { Result } from '../engine/diplomacy';
+import { setCourse, setLanding } from '../engine/naval';
 import { beginTurn, completeTurn, type TurnProgress } from '../engine/turn';
 import { ranking } from '../engine/score';
 import type { GameState, Units } from '../engine/types';
@@ -158,7 +159,33 @@ export class App {
     this.refresh(false);
   }
 
+  /** Kursmodus: das nächste angeklickte Seegebiet wird Ziel der Flotte. */
+  startFleetCourse(fleetId: number): void {
+    this.renderer.fleetMode = this.renderer.fleetMode === fleetId ? null : fleetId;
+    if (this.renderer.fleetMode !== null) this.renderer.railMode = false;
+    this.refresh(false);
+  }
+
+  /** Springt zur nächsten eigenen Flotte (Taste F). */
+  nextFleet(): void {
+    const s = this.state!;
+    const mine = s.fleets.filter((f) => f.owner === s.player);
+    if (!mine.length) {
+      toast('Du hast keine Flotte.', 'info');
+      return;
+    }
+    const curZone = this.selectedTile >= 0 ? s.tiles[this.selectedTile].sea : undefined;
+    const k = mine.findIndex((f) => f.zone === curZone);
+    const next = mine[(k + 1) % mine.length];
+    this.select(s.seaZones[next.zone].center, true);
+  }
+
   cancelModes(): void {
+    if (this.renderer.fleetMode !== null) {
+      this.renderer.fleetMode = null;
+      this.refresh(false);
+      return;
+    }
     if (this.renderer.railMode) {
       this.setRailMode(false);
       return;
@@ -173,6 +200,18 @@ export class App {
       const r = this.orderRailTo(tile);
       toast(r.msg, r.ok ? 'ok' : 'error');
       if (r.ok) this.refresh(true);
+      return;
+    }
+    if (this.renderer.fleetMode !== null) {
+      const fleetId = this.renderer.fleetMode;
+      const zone = s.tiles[tile].sea;
+      let r: Result;
+      if (zone !== undefined) r = setCourse(s, s.player, fleetId, zone);
+      else if (s.tiles[tile].province >= 0) r = setLanding(s, s.player, fleetId, s.tiles[tile].province);
+      else r = { ok: false, msg: 'Dort kann keine Flotte hinfahren.' };
+      toast(r.msg, r.ok ? 'ok' : 'error');
+      if (r.ok) this.renderer.fleetMode = null;
+      this.refresh(false);
       return;
     }
     this.select(tile);
@@ -217,7 +256,17 @@ export class App {
     const t = s.tiles[tile];
     clear(tip);
     if (t.terrain === 'wasser') {
-      tip.appendChild(h('b', null, 'Meer'));
+      const z = t.sea !== undefined ? s.seaZones[t.sea] : null;
+      tip.appendChild(h('b', null, z ? z.name : 'Binnensee'));
+      if (z) {
+        const owners = [...new Set(s.fleets.filter((f) => f.zone === z.id).map((f) => f.owner))];
+        for (const o of owners) {
+          const war = s.fleets.filter((f) => f.zone === z.id && f.owner === o).reduce((a, f) => a + f.ships.kriegsschiff, 0);
+          const tr = s.fleets.filter((f) => f.zone === z.id && f.owner === o).reduce((a, f) => a + f.ships.transporter, 0);
+          tip.appendChild(h('div', { class: 'muted' }, `${s.nations[o].name}: ${war} Kriegsschiffe${tr ? `, ${tr} Transporter` : ''}`));
+        }
+        if (this.renderer.fleetMode !== null) tip.appendChild(h('div', { class: 'ok' }, 'Klicken: Kurs hierher setzen'));
+      }
     } else {
       const p = s.provinces[t.province];
       const owner = tileOwner(s, tile);
@@ -365,6 +414,10 @@ export class App {
         case 'N':
           this.nextIdleCivilian();
           break;
+        case 'f':
+        case 'F':
+          this.nextFleet();
+          break;
         case 'h':
         case 'H':
           this.renderer.centerOn(this.player.capitalTile);
@@ -506,7 +559,16 @@ export class App {
       h('button', { class: 'btn small', title: 'Hineinzoomen (+)', onclick: () => this.zoomCenter(1.25) }, '+'),
       h('button', { class: 'btn small', title: 'Herauszoomen (−)', onclick: () => this.zoomCenter(0.8) }, '−'),
     );
-    if (r.railMode) {
+    if (r.fleetMode !== null) {
+      const s = this.state!;
+      const f = s.fleets.find((x) => x.id === r.fleetMode);
+      this.banner.className = 'map-banner';
+      clear(this.banner);
+      this.banner.append(
+        h('b', null, 'Kurs setzen: '),
+        `Klicke auf ein Seegebiet als Ziel der Flotte${f ? ` aus der ${s.seaZones[f.zone].name}` : ''}${f && unitCount(f.cargo) ? ' – oder auf eine feindliche Küstenprovinz am Ziel für eine Landung' : ''}. Rechtsklick oder Esc bricht ab.`,
+      );
+    } else if (r.railMode) {
       const s = this.state!;
       const net = railNetwork(s, s.player);
       let count = 0;

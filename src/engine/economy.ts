@@ -7,6 +7,8 @@ import {
   GOLD_VALUE,
   GOOD_IDS,
   GOODS,
+  SHIPS,
+  SHIP_TYPES,
   UNITS,
   UNITS_PER_RATION,
   UNIT_TYPES,
@@ -20,6 +22,7 @@ import {
   buildingOutputMult,
   buyPrice,
   connectedTiles,
+  homePortStatus,
   isAtWar,
   landTileCount,
   laborTotal,
@@ -110,7 +113,8 @@ export function rawProduction(s: GameState, nation: number): RawProduction {
     }
   }
   const capacity = transportCapacity(n);
-  const seaCapacity = shipCapacity(n);
+  // Blockierte Heimathäfen legen die Handelsflotte still
+  const seaCapacity = homePortStatus(s, nation) === 'blockaded' ? 0 : shipCapacity(n);
   const deliveredRail = allocateTransport(rail, capacity);
   const deliveredSea = allocateTransport(sea, seaCapacity);
   const raw: Partial<Stock> = { ...rail };
@@ -180,6 +184,7 @@ export function armyUpkeep(s: GameState, nation: number): number {
   for (const t of UNIT_TYPES) total += u[t] * UNITS[t].upkeep;
   for (const p of s.provinces) if (p.owner === nation) total += p.fort * 4;
   total += s.civilians.filter((c) => c.owner === nation).length * CIV_UPKEEP;
+  for (const f of s.fleets ?? []) if (f.owner === nation) for (const t of SHIP_TYPES) total += f.ships[t] * SHIPS[t].upkeep;
   return total;
 }
 

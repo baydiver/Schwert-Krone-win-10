@@ -75,6 +75,17 @@ describe('Taktische Schlachten – Schlachtfeld', () => {
     }
   });
 
+  it('bei einer Landung marschieren die Angreifer am Strand auf', () => {
+    const s = game();
+    const p = target(s);
+    p.garrison = { inf: 2, kav: 0, art: 0 };
+    const b = createBattle(s, 0, { inf: 6, kav: 1, art: 1 }, p.id, 12, null, true);
+    expect(b.landing).toBe(true);
+    for (let c = 0; c < b.w; c++) expect(b.field[c]).toBe('wasser');
+    for (const u of sideUnits(b, 0)) expect(Math.floor(u.hex / b.w)).toBeLessThanOrEqual(2);
+    expect(passableFrom(b, b.deploy[0], b.town)).toBe(true);
+  });
+
   it('Festungsstufen erzeugen Schanzen vor der Ortschaft', () => {
     const s = game();
     for (const fort of [0, 1, 2, 3]) {

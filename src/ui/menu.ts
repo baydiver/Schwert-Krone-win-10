@@ -204,6 +204,11 @@ export function showHelp(): void {
       'Wähle eine Einheit, ziehe sie auf ein hell markiertes Feld und greife rot markierte Gegner an. Infanterie feuert zwei Felder weit und stürmt im Nahkampf, Kavallerie greift nach einem Anritt mit Wucht an, Artillerie schießt weit, mindert die Deckung des Ziels, kann aber nicht in derselben Runde ziehen und feuern. Wer neben einem Gegner steht, wird gebunden; Flankenangriffe von mehreren Seiten verstärken den Schaden. Der Angreifer muss alle Verteidiger schlagen, bevor nach zwölf Runden die Dämmerung hereinbricht.',
     ),
     sec(
+      'Seestreitkräfte',
+      'Das Meer ist in Seegebiete eingeteilt (gestrichelte Linien). Kriegsschiffe und Transporter entstehen in einem Heimathafen – einer Küstenhauptstadt oder einem Hafen am Schienennetz – und werden mit Erfindungen modernisiert (Fregatte → Panzerfregatte → Schlachtschiff). Wähle ein Seegebiet, um einer Flotte Kurs zu setzen (danach Zielgebiet anklicken), Truppen aus angrenzenden eigenen Provinzen einzuschiffen oder sie wieder abzusetzen.',
+      'Treffen Flotten verfeindeter Mächte im selben Gebiet aufeinander, kommt es zur Seeschlacht; Transporter werden von Kriegsschiffen gedeckt, versenkte Transporter reißen ihre Truppen mit. Kreuzen feindliche Kriegsschiffe vor allen deinen Heimathäfen, sind sie blockiert: kein Seehandel, keine Verschiffung, kein Schiffbau – eigene Kriegsschiffe brechen die Blockade. Mit Truppen an Bord kannst du in feindlichen oder unabhängigen Küstenprovinzen landen; gelandet wird am Rundenende, die Schlacht beginnt am Strand.',
+    ),
+    sec(
       'Diplomatie',
       'Pflege Beziehungen durch Geschenke, Gesandtschaften, Botschaften und Verträge: Handelsabkommen, Nichtangriffspakt und Verteidigungsbündnis (Pakt und Bündnis setzen eine Gesandtschaft voraus; Verbündete treten bei, wenn du angegriffen wirst). Wer einen Pakt bricht, verliert überall an Ansehen.',
       'Unabhängige Kleinstaaten gewinnst du mit Einfluss: Eine Gesandtschaft lässt ihn jede Runde wachsen, Entwicklungshilfe gibt einen Schub. Ab 50 Einfluss ist ein Anschlussvertrag möglich, bei 100 schließt sich der Kleinstaat von selbst an – auch fern deiner Grenzen. Alternativ kann er besetzt werden.',
@@ -214,7 +219,7 @@ export function showHelp(): void {
         'ul',
         { class: 'hints' },
         h('li', null, 'Linksklick: Feld wählen · Ziehen: Karte verschieben · Mausrad: zoomen · Rechtsklick/Esc: Modus beenden'),
-        h('li', null, 'B: Bahnbau-Modus (Pioniere bauen bis zum angeklickten Feld) · N: nächste freie Kolonne · H: zur Hauptstadt · WASD/Pfeiltasten: Karte bewegen · +/−: Zoom'),
+        h('li', null, 'B: Bahnbau-Modus (Pioniere bauen bis zum angeklickten Feld) · N: nächste freie Kolonne · F: nächste Flotte · H: zur Hauptstadt · WASD/Pfeiltasten: Karte bewegen · +/−: Zoom'),
         h('li', null, '1–8: Reiter wechseln · Enter: Runde beenden · F1: Hilfe · F11: Vollbild'),
         h('li', null, 'In der Schlacht: Linksklick wählen/ziehen/angreifen · Rechtsklick/Esc abwählen · Tab: nächste Einheit · Enter: Zug beenden'),
       ),

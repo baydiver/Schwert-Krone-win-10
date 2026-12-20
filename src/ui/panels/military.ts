@@ -6,6 +6,7 @@ import type { App } from '../app';
 import { fmt, h, raw } from '../dom';
 import { unitIcon } from '../icons';
 import { actionButton, flag, note, row, section, unitsLine } from './common';
+import { fleetSection, navalBattleRows } from './naval';
 
 export function renderMilitary(app: App): HTMLElement {
   const s = app.state!;
@@ -99,6 +100,9 @@ export function renderMilitary(app: App): HTMLElement {
   }
   root.append(army);
 
+  // ---------- Kriegsmarine ----------
+  root.append(fleetSection(app));
+
   // ---------- Befehle ----------
   const myOrders = s.orders.filter((o) => o.owner === me);
   root.append(
@@ -125,6 +129,8 @@ export function renderMilitary(app: App): HTMLElement {
 
   // ---------- Schlachten ----------
   const battles = s.battles.filter((b) => b.attacker === me || b.defender === me);
+  const naval = (s.navalBattles ?? []).filter((b) => b.attacker === me || b.defender === me);
+  if (naval.length) root.append(section('Seeschlachten der letzten Runde', ...navalBattleRows(s, naval)));
   if (battles.length) {
     root.append(
       section(
@@ -135,7 +141,7 @@ export function renderMilitary(app: App): HTMLElement {
             'div',
             { class: `battle ${won ? 'won' : 'lost'}` },
             h('b', null, `${b.provinceName}: ${won ? 'Sieg' : 'Niederlage'}`),
-            h('div', { class: 'small' }, `${nationName(s, b.attacker)} greift ${nationName(s, b.defender)} an.`),
+            h('div', { class: 'small' }, `${nationName(s, b.attacker)} ${b.landing ? 'landet bei' : 'greift'} ${nationName(s, b.defender)}${b.landing ? '' : ' an'}.`),
             h('div', { class: 'small' }, 'Angreifer: ', unitsLine(b.attackerBefore), ' Verluste: ', unitsLine(b.attackerLost, '0')),
             h('div', { class: 'small' }, 'Verteidiger: ', unitsLine(b.defenderBefore), ' Verluste: ', unitsLine(b.defenderLost, '0')),
           );

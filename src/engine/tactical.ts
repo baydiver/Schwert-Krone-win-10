@@ -126,6 +126,8 @@ export interface BattleResult {
 
 export interface TacticalBattle {
   province: number;
+  /** Landung von See aus */
+  landing: boolean;
   provinceName: string;
   terrainName: string;
   w: number;
@@ -201,7 +203,7 @@ function passable(t: FieldTerrain): boolean {
   return FIELD[t].cost !== Infinity;
 }
 
-function generateField(s: GameState, province: number, rng: Rng): GeneratedField {
+function generateField(s: GameState, province: number, rng: Rng, landing = false): GeneratedField {
   const W = FIELD_W;
   const H = FIELD_H;
   const N = W * H;
@@ -250,8 +252,11 @@ function generateField(s: GameState, province: number, rng: Rng): GeneratedField
   blob('fels', Math.round(share('gebirge') * 7), 1, 3, 2, W - 3);
   blob('sumpf', Math.round(share('sumpf') * 10), 2, 5);
 
-  // Küste am oberen oder unteren Rand
-  if (coast && rng.chance(0.65)) {
+  // Landung: Die Angreifer kommen über den Strand am oberen Rand
+  if (landing) {
+    for (let c = 0; c < W; c++) field[c] = 'wasser';
+  } else if (coast && rng.chance(0.65)) {
+    // Küste am oberen oder unteren Rand
     const top = rng.chance(0.5);
     const edge = top ? 0 : H - 1;
     const inner = top ? 1 : H - 2;
@@ -307,13 +312,23 @@ function generateField(s: GameState, province: number, rng: Rng): GeneratedField
     for (const x of cand.slice(0, fortHexes)) field[x] = 'schanze';
   }
 
-  // Aufmarschräume: Angreifer links, Verteidiger um die Ortschaft
+  // Aufmarschräume: Angreifer links (oder am Strand), Verteidiger um die Ortschaft
   const attackerDeploy: number[] = [];
-  for (let row = 0; row < H; row++) {
-    for (let c = 0; c < 2; c++) {
-      const x = row * W + c;
-      if (field[x] === 'fels' || field[x] === 'sumpf') field[x] = 'offen';
-      if (passable(field[x])) attackerDeploy.push(x);
+  if (landing) {
+    for (let row = 1; row <= 2; row++) {
+      for (let c = 0; c <= W - 6; c++) {
+        const x = row * W + c;
+        if (field[x] === 'fels' || field[x] === 'sumpf' || field[x] === 'wasser') field[x] = 'offen';
+        if (passable(field[x])) attackerDeploy.push(x);
+      }
+    }
+  } else {
+    for (let row = 0; row < H; row++) {
+      for (let c = 0; c < 2; c++) {
+        const x = row * W + c;
+        if (field[x] === 'fels' || field[x] === 'sumpf') field[x] = 'offen';
+        if (passable(field[x])) attackerDeploy.push(x);
+      }
     }
   }
 
@@ -358,14 +373,16 @@ export function createBattle(
   province: number,
   seed: number,
   humanSide: Side | null,
+  landing = false,
 ): TacticalBattle {
   const p = s.provinces[province];
   const rng = new Rng(seed);
-  const gen = generateField(s, province, rng);
+  const gen = generateField(s, province, rng, landing);
   const defenderSide = makeSide(s, p.owner, p.garrison, humanSide === 1);
   if (p.owner < 0) defenderSide.name = p.name;
   const b: TacticalBattle = {
     province,
+    landing,
     provinceName: p.name,
     terrainName: TERRAINS[s.tiles[p.center].terrain].name,
     w: FIELD_W,
@@ -386,7 +403,7 @@ export function createBattle(
   };
   deployReserves(b, 1);
   startSideTurn(b);
-  b.log.push(`Die Schlacht um ${p.name} beginnt.`);
+  b.log.push(landing ? `Die Landung bei ${p.name} beginnt.` : `Die Schlacht um ${p.name} beginnt.`);
   return b;
 }
 
@@ -644,6 +661,12 @@ function deployReserves(b: TacticalBattle, side: Side): void {
     const row = Math.floor(x / b.w);
     const dm = Math.abs(row - mid);
     const cover = FIELD[b.field[x]].cover;
+    if (side === 0 && b.landing) {
+      const dt = distance(b, x, b.town);
+      if (t === 'art') return (row === 1 ? 6 : 0) - Math.abs(dt - 5);
+      if (t === 'kav') return -Math.abs(dt - 6) + (row === 1 ? 1 : 0);
+      return -dt * 2 + cover;
+    }
     if (side === 0) {
       if (t === 'art') return (1 - col) * 10 - dm + (b.field[x] === 'huegel' ? 3 : 0);
       if (t === 'kav') return col * 4 + dm * 0.8;

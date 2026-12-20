@@ -894,3 +894,172 @@ export function drawRichVein(ctx: Ctx, cx: number, cy: number): void {
   ctx.lineTo(x - 2, y + 2);
   ctx.stroke();
 }
+
+// ---------------------------------------------------------------------------
+// Schiffe (Bildschirmkoordinaten, Wasserlinie bei y)
+// ---------------------------------------------------------------------------
+
+export type ShipSprite = 'fregatte' | 'panzer' | 'schlacht' | 'segler' | 'dampfer';
+
+function hull(ctx: Ctx, x: number, y: number, len: number, depth: number, color: string, facing: 1 | -1): void {
+  const half = len / 2;
+  ctx.fillStyle = 'rgba(10,25,40,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(x, y + depth * 0.4, half * 1.05, depth * 0.55, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#1c140c';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.moveTo(x - half * facing, y - depth);
+  ctx.lineTo(x + (half + depth * 0.6) * facing, y - depth * 1.15);
+  ctx.quadraticCurveTo(x + half * 0.8 * facing, y + depth * 0.35, x + half * 0.55 * facing, y + depth * 0.2);
+  ctx.lineTo(x - half * 0.85 * facing, y + depth * 0.2);
+  ctx.quadraticCurveTo(x - half * 1.02 * facing, y - depth * 0.2, x - half * facing, y - depth);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Bugwelle
+  ctx.strokeStyle = 'rgba(240,248,255,0.75)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x + half * 0.5 * facing, y + depth * 0.25);
+  ctx.quadraticCurveTo(x + half * 0.85 * facing, y + depth * 0.5, x + (half + 3) * facing, y + depth * 0.1);
+  ctx.stroke();
+}
+
+function sail(ctx: Ctx, x: number, top: number, h: number, w: number): void {
+  ctx.fillStyle = '#f6f1e2';
+  ctx.strokeStyle = '#8a7c62';
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(x - w / 2, top);
+  ctx.quadraticCurveTo(x + w * 0.15, top + h / 2, x - w / 2, top + h);
+  ctx.lineTo(x + w / 2, top + h);
+  ctx.quadraticCurveTo(x + w * 0.75, top + h / 2, x + w / 2, top);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function pennant(ctx: Ctx, x: number, y: number, s: number, color: string, facing: 1 | -1): void {
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#1c140c';
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x - 8 * s * facing, y + 2 * s);
+  ctx.lineTo(x, y + 4.2 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+/** Zeichnet ein Schiff. s = Maßstab (1 ≈ 30 px lang), facing = Fahrtrichtung. */
+export function drawShip(ctx: Ctx, kind: ShipSprite, x: number, y: number, s: number, color: string, facing: 1 | -1 = 1): void {
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const len = (kind === 'schlacht' ? 34 : kind === 'segler' || kind === 'dampfer' ? 26 : 30) * s;
+  const depth = 4.2 * s;
+  const iron = kind === 'panzer' || kind === 'schlacht' || kind === 'dampfer';
+  hull(ctx, x, y, len, depth, iron ? '#4a5058' : '#6b4524', facing);
+  const deck = y - depth * 1.05;
+  if (!iron) {
+    // Weißer Streifen mit Stückpforten
+    ctx.fillStyle = '#e8dcc0';
+    ctx.fillRect(x - len * 0.4, deck + depth * 0.25, len * 0.8, depth * 0.3);
+    if (kind === 'fregatte') {
+      ctx.fillStyle = '#1c140c';
+      for (let k = 0; k < 5; k++) ctx.fillRect(x - len * 0.32 + k * len * 0.15, deck + depth * 0.3, 1.4 * s, 1.1 * s);
+    }
+  }
+  ctx.strokeStyle = '#3a2a18';
+  ctx.lineWidth = 1.1 * s;
+  if (kind === 'fregatte') {
+    const masts = [-0.25, 0.05, 0.3];
+    masts.forEach((m, k) => {
+      const mx = x + m * len * facing;
+      const mh = (k === 1 ? 24 : 20) * s;
+      ctx.beginPath();
+      ctx.moveTo(mx, deck);
+      ctx.lineTo(mx, deck - mh);
+      ctx.stroke();
+      sail(ctx, mx, deck - mh + 2 * s, 7 * s, 8 * s);
+      sail(ctx, mx, deck - mh + 10 * s, 8 * s, 10 * s);
+      if (k === 1) pennant(ctx, mx, deck - mh - 1 * s, s, color, facing);
+    });
+  } else if (kind === 'segler') {
+    const mx = x;
+    ctx.beginPath();
+    ctx.moveTo(mx, deck);
+    ctx.lineTo(mx, deck - 18 * s);
+    ctx.stroke();
+    sail(ctx, mx, deck - 16 * s, 12 * s, 11 * s);
+    pennant(ctx, mx, deck - 19 * s, s, color, facing);
+    // Ladung
+    ctx.fillStyle = '#a07a44';
+    ctx.strokeStyle = '#4a3420';
+    ctx.lineWidth = 0.6;
+    for (let k = 0; k < 2; k++) {
+      ctx.fillRect(x + (k ? 5 : -10) * s * facing - 2.5 * s, deck - 4 * s, 5 * s, 4 * s);
+      ctx.strokeRect(x + (k ? 5 : -10) * s * facing - 2.5 * s, deck - 4 * s, 5 * s, 4 * s);
+    }
+  } else {
+    // Dampfer: Aufbauten und Schornsteine
+    const sup = kind === 'schlacht' ? 0.45 : 0.32;
+    ctx.fillStyle = kind === 'dampfer' ? '#d9cfb8' : '#7d858e';
+    ctx.strokeStyle = '#1c140c';
+    ctx.lineWidth = 0.7;
+    ctx.fillRect(x - len * sup * 0.5, deck - 5 * s, len * sup, 5 * s);
+    ctx.strokeRect(x - len * sup * 0.5, deck - 5 * s, len * sup, 5 * s);
+    const funnels = kind === 'schlacht' ? [-0.08, 0.08] : [0];
+    for (const f of funnels) {
+      const fx = x + f * len * facing;
+      ctx.fillStyle = '#2b2b2b';
+      ctx.fillRect(fx - 1.8 * s, deck - 12 * s, 3.6 * s, 7 * s);
+      ctx.fillStyle = color;
+      ctx.fillRect(fx - 1.8 * s, deck - 12 * s, 3.6 * s, 1.8 * s);
+    }
+    // Mast mit Flagge
+    const mx = x - len * 0.22 * facing;
+    ctx.strokeStyle = '#2a2a2a';
+    ctx.lineWidth = 0.9 * s;
+    ctx.beginPath();
+    ctx.moveTo(mx, deck - 5 * s);
+    ctx.lineTo(mx, deck - 17 * s);
+    ctx.stroke();
+    pennant(ctx, mx, deck - 17 * s, s, color, facing);
+    if (kind === 'panzer') sail(ctx, mx, deck - 15 * s, 8 * s, 8 * s);
+    if (kind === 'schlacht' || kind === 'panzer') {
+      // Geschütztürme
+      for (const t of kind === 'schlacht' ? [0.32, -0.32] : [0.3]) {
+        const tx = x + t * len * facing;
+        ctx.fillStyle = '#5c646d';
+        ctx.beginPath();
+        ctx.ellipse(tx, deck - 1.5 * s, 3.2 * s, 2 * s, 0, Math.PI, 0);
+        ctx.fill();
+        ctx.strokeStyle = '#2a2a2a';
+        ctx.lineWidth = 1.2 * s;
+        ctx.beginPath();
+        ctx.moveTo(tx, deck - 2.5 * s);
+        ctx.lineTo(tx + 6 * s * Math.sign(t) * facing, deck - 3 * s);
+        ctx.stroke();
+      }
+    }
+    if (kind === 'dampfer') {
+      ctx.fillStyle = '#a07a44';
+      ctx.fillRect(x + len * 0.25 * facing - 3 * s, deck - 3.5 * s, 6 * s, 3.5 * s);
+    }
+  }
+  ctx.restore();
+}
+
+/** Schornsteinpositionen eines Dampfschiffs für den Rauch (relativ zur Wasserlinie). */
+export function shipFunnels(kind: ShipSprite, x: number, y: number, s: number, facing: 1 | -1 = 1): Array<[number, number]> {
+  const len = (kind === 'schlacht' ? 34 : kind === 'dampfer' ? 26 : 30) * s;
+  const deck = y - 4.2 * s * 1.05;
+  if (kind === 'schlacht') return [-0.08, 0.08].map((f) => [x + f * len * facing, deck - 12 * s]);
+  if (kind === 'panzer' || kind === 'dampfer') return [[x, deck - 12 * s]];
+  return [];
+}

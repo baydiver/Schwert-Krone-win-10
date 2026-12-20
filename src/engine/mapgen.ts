@@ -12,8 +12,10 @@ import {
 } from './data';
 import { MinHeap } from './heap';
 import { adjacency, hexDistance } from './hex';
+import { generateSeaZones } from './naval';
 import { Rng } from './rng';
 import type { BuildingId, Civilian, GameSettings, GameState, GoodId, Nation, Province, TerrainId, Tile } from './types';
+import { homeZones } from './world';
 
 type Noise = (x: number, y: number) => number;
 
@@ -413,8 +415,8 @@ export function generateWorld(settings: GameSettings): GameState {
     history[g] = [GOODS[g].basePrice];
   }
 
-  return {
-    version: 2,
+  const state: GameState = {
+    version: 3,
     settings,
     turn: 0,
     width,
@@ -442,10 +444,29 @@ export function generateWorld(settings: GameSettings): GameState {
     ],
     battles: [],
     rivers,
+    seaZones: [],
+    fleets: [],
+    navalBattles: [],
     rngState: rng.state,
     nextId,
     gameOver: null,
   };
+  state.seaZones = generateSeaZones(state);
+  // Jede Küstenmacht beginnt mit einer Fregatte im Heimatgewässer
+  for (const n of nations) {
+    const zones = homeZones(state, n.id);
+    if (!zones.length) continue;
+    state.fleets.push({
+      id: state.nextId++,
+      owner: n.id,
+      zone: zones[0],
+      ships: { kriegsschiff: 1, transporter: 0 },
+      cargo: { inf: 0, kav: 0, art: 0 },
+      dest: null,
+      landing: null,
+    });
+  }
+  return state;
 }
 
 /** Flüsse entspringen im Bergland und folgen dem Gefälle bis zum Meer. */

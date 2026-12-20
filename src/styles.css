@@ -1577,3 +1577,38 @@ body.in-battle #game {
     border-top: 2px solid var(--brass);
   }
 }
+
+/* ---------------- Kriegsmarine ---------------- */
+.fleet-box {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin: 6px 0;
+  background: #f3f1e6;
+}
+.fleet-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.fleet-head .tag {
+  margin-left: auto;
+}
+.fleet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 2px;
+}
+.btn.small.active {
+  background: var(--blue);
+  color: white;
+  border-color: #1f4f8f;
+}
+.coast-link {
+  cursor: pointer;
+}
+.coast-link:hover {
+  text-decoration: underline;
+}

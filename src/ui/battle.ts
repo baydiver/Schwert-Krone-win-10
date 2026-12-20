@@ -852,7 +852,7 @@ class BattleView {
     const b = this.b;
     clear(this.head);
     this.head.append(
-      h('div', { class: 'battle-title' }, `Schlacht um ${b.provinceName}`),
+      h('div', { class: 'battle-title' }, `${b.landing ? 'Landung bei' : 'Schlacht um'} ${b.provinceName}`),
       h('div', { class: 'battle-sub' }, `${b.terrainName}${b.fort ? ` · Festung ${b.fort}` : ''}`),
       h('div', { class: 'battle-round' }, b.result ? 'Schlacht beendet' : this.turnText()),
     );

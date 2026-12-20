@@ -2,6 +2,8 @@ import {
   BASE_TRANSPORT,
   BUILDINGS,
   MAX_TILE_LEVEL,
+  SHIPS,
+  SHIP_GENERATIONS,
   TERRAINS,
   UNITS,
   UNIT_GENERATIONS,
@@ -9,7 +11,7 @@ import {
   type TechCategory,
 } from './data';
 import { adjacency, hexDistance } from './hex';
-import type { BuildingId, GameState, GoodId, Nation, Province, UnitType, Units } from './types';
+import type { BuildingId, Fleet, GameState, GoodId, Nation, Province, ShipType, UnitType, Units } from './types';
 
 export function tileOwner(s: GameState, tile: number): number {
   const p = s.tiles[tile].province;
@@ -113,13 +115,109 @@ export function railNetwork(s: GameState, nation: number): Uint8Array {
   return net;
 }
 
-/** Hat die Nation einen Heimathafen (Küstenhauptstadt oder Hafen am Schienennetz)? */
-export function hasHomePort(s: GameState, nation: number, net = railNetwork(s, nation)): boolean {
+// ---------------------------------------------------------------------------
+// Seegebiete, Blockade, Heimathäfen
+// ---------------------------------------------------------------------------
+
+/** Seegebiete, die an ein Küstenfeld grenzen. */
+export function tileSeaZones(s: GameState, tile: number): number[] {
+  const out: number[] = [];
+  for (const nb of adjacency(s.width, s.height)[tile]) {
+    const z = s.tiles[nb].sea;
+    if (z !== undefined && !out.includes(z)) out.push(z);
+  }
+  return out;
+}
+
+/** Seegebiete, in denen feindliche Kriegsschiffe kreuzen und keine eigenen stehen. */
+export function blockadedZones(s: GameState, nation: number): Set<number> {
+  const enemy = new Set<number>();
+  const own = new Set<number>();
+  for (const f of s.fleets ?? []) {
+    if (f.ships.kriegsschiff <= 0) continue;
+    if (f.owner === nation) own.add(f.zone);
+    else if (isAtWar(s, nation, f.owner)) enemy.add(f.zone);
+  }
+  for (const z of own) enemy.delete(z);
+  return enemy;
+}
+
+/** Ein Küstenfeld ist blockiert, wenn alle angrenzenden Seegebiete blockiert sind. */
+export function tileBlockaded(s: GameState, tile: number, blocked: Set<number>): boolean {
+  if (!blocked.size) return false;
+  const zones = tileSeaZones(s, tile);
+  return zones.length > 0 && zones.every((z) => blocked.has(z));
+}
+
+/** Heimathäfen: Küstenhauptstadt und Häfen am Schienennetz. */
+export function homePortTiles(s: GameState, nation: number, net = railNetwork(s, nation)): number[] {
   const n = s.nations[nation];
-  if (!n.alive) return false;
-  if (isCoastal(s, n.capitalTile) && tileOwner(s, n.capitalTile) === nation) return true;
-  for (let i = 0; i < s.tiles.length; i++) if (net[i] && s.tiles[i].structure === 'hafen') return true;
-  return false;
+  const out: number[] = [];
+  if (!n.alive) return out;
+  if (tileOwner(s, n.capitalTile) === nation && isCoastal(s, n.capitalTile) && tileSeaZones(s, n.capitalTile).length) out.push(n.capitalTile);
+  for (let i = 0; i < s.tiles.length; i++) if (net[i] && s.tiles[i].structure === 'hafen' && i !== n.capitalTile) out.push(i);
+  return out;
+}
+
+/** 'none': kein Heimathafen, 'open': mindestens einer frei, 'blockaded': alle blockiert. */
+export function homePortStatus(s: GameState, nation: number, net = railNetwork(s, nation)): 'none' | 'open' | 'blockaded' {
+  const ports = homePortTiles(s, nation, net);
+  if (!ports.length) {
+    // Küstenhauptstadt an einem Binnensee o. Ä.
+    const n = s.nations[nation];
+    if (n.alive && isCoastal(s, n.capitalTile) && tileOwner(s, n.capitalTile) === nation) return 'open';
+    return 'none';
+  }
+  const blocked = blockadedZones(s, nation);
+  return ports.some((t) => !tileBlockaded(s, t, blocked)) ? 'open' : 'blockaded';
+}
+
+/** Hat die Nation einen nicht blockierten Heimathafen (Küstenhauptstadt oder Hafen am Schienennetz)? */
+export function hasHomePort(s: GameState, nation: number, net = railNetwork(s, nation)): boolean {
+  return homePortStatus(s, nation, net) === 'open';
+}
+
+/** Seegebiete, in denen neue Schiffe einer Nation vom Stapel laufen. */
+export function homeZones(s: GameState, nation: number, net = railNetwork(s, nation)): number[] {
+  const blocked = blockadedZones(s, nation);
+  const out: number[] = [];
+  for (const t of homePortTiles(s, nation, net)) {
+    for (const z of tileSeaZones(s, t)) if (!blocked.has(z) && !out.includes(z)) out.push(z);
+  }
+  return out;
+}
+
+export function fleetsOf(s: GameState, nation: number): Fleet[] {
+  return (s.fleets ?? []).filter((f) => f.owner === nation);
+}
+
+export function shipAttack(n: Nation | null, t: ShipType): number {
+  let a = SHIPS[t].attack;
+  if (n && t === 'kriegsschiff') {
+    if (hasTech(n, 'panzerschiff')) a += 2;
+    if (hasTech(n, 'schlachtschiff')) a += 3;
+  }
+  return a;
+}
+
+export function shipDefense(n: Nation | null, t: ShipType): number {
+  let d = SHIPS[t].defense;
+  if (n && t === 'kriegsschiff') {
+    if (hasTech(n, 'panzerschiff')) d += 3;
+    if (hasTech(n, 'schlachtschiff')) d += 3;
+  }
+  return d;
+}
+
+export function shipName(n: Nation | null, t: ShipType): string {
+  let name = SHIP_GENERATIONS[t][0].name;
+  if (n) for (const g of SHIP_GENERATIONS[t]) if (!g.tech || hasTech(n, g.tech)) name = g.name;
+  return name;
+}
+
+export function fleetStrength(s: GameState, f: Fleet): number {
+  const n = s.nations[f.owner];
+  return f.ships.kriegsschiff * (shipAttack(n, 'kriegsschiff') + shipDefense(n, 'kriegsschiff')) + f.ships.transporter * shipDefense(n, 'transporter');
 }
 
 /**
@@ -133,6 +231,7 @@ export function connectedTiles(s: GameState, nation: number, net = railNetwork(s
   if (!n.alive) return out;
   const adj = adjacency(s.width, s.height);
   const homePort = hasHomePort(s, nation, net);
+  const blocked = blockadedZones(s, nation);
   const collect = (i: number, mode: number) => {
     if (tileOwner(s, i) === nation && (out[i] === 0 || mode < out[i])) out[i] = mode;
     for (const nb of adj[i]) if (tileOwner(s, nb) === nation && (out[nb] === 0 || mode < out[nb])) out[nb] = mode;
@@ -142,7 +241,7 @@ export function connectedTiles(s: GameState, nation: number, net = railNetwork(s
     const st = s.tiles[i].structure;
     if (!st || tileOwner(s, i) !== nation) continue;
     if (net[i]) collect(i, 1);
-    else if (st === 'hafen' && homePort) collect(i, 2);
+    else if (st === 'hafen' && homePort && !tileBlockaded(s, i, blocked)) collect(i, 2);
   }
   return out;
 }
@@ -259,6 +358,12 @@ export function totalUnits(s: GameState, nation: number): Units {
     u.inf += p.garrison.inf;
     u.kav += p.garrison.kav;
     u.art += p.garrison.art;
+  }
+  for (const f of s.fleets ?? []) {
+    if (f.owner !== nation) continue;
+    u.inf += f.cargo.inf;
+    u.kav += f.cargo.kav;
+    u.art += f.cargo.art;
   }
   return u;
 }

@@ -5,6 +5,7 @@ import { driftRelations, updateInfluence } from './diplomacy';
 import { runFinances, runProduction, runTrade, updateMarket, zeroFlows } from './economy';
 import { addLog } from './log';
 import { isContested, prepareOrders, settleAttack, type PendingAttack } from './military';
+import { resolveFleets } from './naval';
 import { Rng } from './rng';
 import { prestige, ranking } from './score';
 import type { BattleOutcome } from './tactical';
@@ -29,8 +30,11 @@ export function beginTurn(s: GameState): TurnProgress | null {
   // 1. KI entscheidet
   for (const n of s.nations) if (n.alive && !n.isPlayer) runAi(s, n.id, rng);
 
-  // 2. Truppen ausrücken lassen, Verlegungen ausführen
-  return { rng, attacks: prepareOrders(s, rng), next: 0, reports: [] };
+  // 2. Flotten: Bewegung, Seeschlachten, Landungen
+  const landings = resolveFleets(s, rng);
+
+  // 3. Truppen ausrücken lassen, Verlegungen ausführen
+  return { rng, attacks: prepareOrders(s, rng).concat(landings), next: 0, reports: [] };
 }
 
 /**

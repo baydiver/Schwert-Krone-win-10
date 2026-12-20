@@ -58,6 +58,49 @@ export interface Tile {
   rich?: boolean;
   /** Sammelstelle des Verkehrsnetzes */
   structure?: 'depot' | 'hafen';
+  /** Seegebiet eines Wasserfeldes (offenes Meer); fehlt bei Binnenseen */
+  sea?: number;
+}
+
+export type ShipType = 'kriegsschiff' | 'transporter';
+
+/** Ein Seegebiet: zusammenhängende Meeresfelder, in denen Flotten operieren. */
+export interface SeaZone {
+  id: number;
+  name: string;
+  tiles: number[];
+  /** Feld für Name und Flottensymbol */
+  center: number;
+  neighbors: number[];
+  /** Küstenprovinzen an diesem Seegebiet */
+  coast: number[];
+}
+
+export interface Fleet {
+  id: number;
+  owner: number;
+  zone: number;
+  ships: Record<ShipType, number>;
+  /** Eingeschiffte Truppen */
+  cargo: Units;
+  /** Zielgebiet (Kurs) */
+  dest: number | null;
+  /** Provinz, in der die Truppen am Rundenende landen sollen */
+  landing: number | null;
+}
+
+export interface NavalReport {
+  turn: number;
+  zone: number;
+  zoneName: string;
+  attacker: number;
+  defender: number;
+  attackerBefore: Record<ShipType, number>;
+  defenderBefore: Record<ShipType, number>;
+  attackerLost: Record<ShipType, number>;
+  defenderLost: Record<ShipType, number>;
+  /** Mit Transportern versenkte Truppen */
+  troopsLost: number;
 }
 
 export interface Job {
@@ -165,6 +208,8 @@ export interface Nation {
   subsidy: number[];
   /** Heer war in der letzten Runde unzureichend versorgt */
   unsupplied: boolean;
+  /** Alle Heimathäfen sind blockiert */
+  blockaded?: boolean;
   buy: Partial<Stock>;
   sell: Partial<Stock>;
   diploDone: number[];
@@ -223,6 +268,8 @@ export interface BattleReport {
   captured: boolean;
   /** Als taktische Schlacht ausgefochten */
   tactical?: boolean;
+  /** Landung von See aus */
+  landing?: boolean;
 }
 
 export interface MarketState {
@@ -264,6 +311,9 @@ export interface GameState {
   battles: BattleReport[];
   /** Flussläufe als Folge von Feldern (Quelle → Mündung) */
   rivers?: number[][];
+  seaZones: SeaZone[];
+  fleets: Fleet[];
+  navalBattles: NavalReport[];
   rngState: number;
   nextId: number;
   gameOver: { winner: number; reason: string; playerWon: boolean } | null;
