@@ -1,0 +1,103 @@
+import type { GoodId, UnitType } from '../engine/types';
+
+/** Eigene, einfache SVG-Symbole (24×24). */
+const GOOD_SVG: Record<GoodId | 'gold', string> = {
+  getreide:
+    '<path d="M12 22V6" stroke="#8a6a1c" stroke-width="1.6"/><g fill="#e2bb45" stroke="#8a6a1c" stroke-width=".8"><ellipse cx="9.5" cy="8" rx="2" ry="3.2" transform="rotate(-25 9.5 8)"/><ellipse cx="14.5" cy="8" rx="2" ry="3.2" transform="rotate(25 14.5 8)"/><ellipse cx="9.5" cy="13" rx="2" ry="3.2" transform="rotate(-25 9.5 13)"/><ellipse cx="14.5" cy="13" rx="2" ry="3.2" transform="rotate(25 14.5 13)"/><ellipse cx="12" cy="4" rx="1.8" ry="2.8"/></g>',
+  vieh:
+    '<path d="M5 6c-2 0-3-2-3-3 1 1 3 1 4 2M19 6c2 0 3-2 3-3-1 1-3 1-4 2" stroke="#e8dcc0" stroke-width="1.5" fill="none"/><path d="M6 7c0-1 2-2 6-2s6 1 6 2v6c0 4-3 8-6 8s-6-4-6-8z" fill="#a0603a" stroke="#5a3218" stroke-width="1"/><ellipse cx="12" cy="17" rx="3.5" ry="2.8" fill="#e3b49a" stroke="#5a3218" stroke-width=".8"/><circle cx="9" cy="10" r="1" fill="#2a1a0e"/><circle cx="15" cy="10" r="1" fill="#2a1a0e"/>',
+  holz:
+    '<rect x="3" y="8" width="16" height="9" rx="1" fill="#8b5a2b" stroke="#4a2e12"/><ellipse cx="19" cy="12.5" rx="2.6" ry="4.5" fill="#d9a865" stroke="#4a2e12"/><ellipse cx="19" cy="12.5" rx="1.2" ry="2.2" fill="none" stroke="#8b5a2b" stroke-width=".8"/><path d="M5 11h9M7 14h8" stroke="#5e3a17" stroke-width=".8"/>',
+  kohle:
+    '<g fill="#2b2b2b" stroke="#000" stroke-width=".8"><path d="M3 19l3-7 5 1 2 6z"/><path d="M10 19l3-9 6 2 2 7z"/><path d="M7 12l2-6 5 1 1 4-5 2z"/></g><path d="M14 12l2 1M9 8l2 0" stroke="#777" stroke-width=".8"/>',
+  erz:
+    '<path d="M3 18l3-9 7-4 7 5 1 8z" fill="#8c6a5c" stroke="#3e2a22"/><g fill="#c4612f"><circle cx="9" cy="12" r="1.6"/><circle cx="14" cy="10" r="1.2"/><circle cx="16" cy="15" r="1.5"/><circle cx="10" cy="16" r="1"/></g>',
+  wolle:
+    '<g fill="#f2ecdc" stroke="#8c8270" stroke-width=".9"><circle cx="8" cy="13" r="4.5"/><circle cx="15" cy="12" r="5"/><circle cx="11.5" cy="8" r="4"/><circle cx="12" cy="16" r="4"/></g><path d="M9 12c1 1 3 1 4 0M12 15c1 1 2 1 3 0" stroke="#b5ab95" fill="none" stroke-width=".8"/>',
+  bauholz:
+    '<g fill="#d0a060" stroke="#6b4520" stroke-width=".9"><rect x="2" y="15" width="20" height="4"/><rect x="3" y="10" width="18" height="4"/><rect x="5" y="5" width="15" height="4"/></g><path d="M6 17h4M12 12h5M8 7h4" stroke="#8b5f2e" stroke-width=".7"/>',
+  stahl:
+    '<path d="M2 17l3-7h14l3 7z" fill="#9aa7b3" stroke="#3c4752"/><path d="M5 10l2-4h10l2 4z" fill="#c2ccd5" stroke="#3c4752"/><path d="M4 17h16" stroke="#5f6c78"/>',
+  tuch:
+    '<rect x="3" y="6" width="14" height="13" fill="#8c5aa8" stroke="#3f1f52"/><ellipse cx="17" cy="12.5" rx="3.5" ry="6.5" fill="#a978c4" stroke="#3f1f52"/><ellipse cx="17" cy="12.5" rx="1.3" ry="2.6" fill="#3f1f52"/><path d="M3 10h14M3 14h14" stroke="#b58ccc" stroke-width=".7"/>',
+  maschinen:
+    '<g fill="#5b7186" stroke="#1f2b36" stroke-width=".9"><path d="M12 2l1.6 2.6 3-.7.6 3 2.9 1.2-1.2 2.9 1.9 2.4-2.6 1.6.7 3-3 .6-1.2 2.9-2.9-1.2L12 22l-1.6-2.6-3 .7-.6-3-2.9-1.2 1.2-2.9L3.2 10.6l2.6-1.6-.7-3 3-.6L9.3 2.5l2.9 1.2z"/></g><circle cx="12" cy="12" r="3.2" fill="#d6dee6" stroke="#1f2b36"/>',
+  waren:
+    '<path d="M3 8l9-4 9 4v10l-9 4-9-4z" fill="#c9773f" stroke="#5a2e10"/><path d="M3 8l9 4 9-4M12 12v10" stroke="#5a2e10" fill="none"/><path d="M7.5 6l9 4" stroke="#f0d6a0" stroke-width="1.6"/>',
+  gold:
+    '<circle cx="12" cy="12" r="9" fill="#e2b63c" stroke="#7a5a10" stroke-width="1.2"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#a8841e"/><path d="M9 9h6M12 9v7" stroke="#7a5a10" stroke-width="1.6"/>',
+};
+
+const UNIT_SVG: Record<UnitType, string> = {
+  inf:
+    '<path d="M6 21l6-13 6 13" fill="none" stroke="#2c2418" stroke-width="1.6"/><circle cx="12" cy="5" r="2.6" fill="#2c2418"/><path d="M12 8v6M8 11h8" stroke="#2c2418" stroke-width="1.8"/><path d="M17 2l-1 12" stroke="#6b4a2a" stroke-width="1.4"/>',
+  kav:
+    '<path d="M5 20c0-6 2-10 6-12l1-4 2 3c3 1 5 3 6 6l-2 1-3-2-1 3 1 5h-2l-1-4-3 1v3z" fill="#2c2418"/><circle cx="15.5" cy="8.5" r=".8" fill="#efe4cc"/>',
+  art:
+    '<circle cx="8" cy="17" r="4" fill="none" stroke="#2c2418" stroke-width="1.8"/><circle cx="8" cy="17" r="1" fill="#2c2418"/><path d="M8 15L21 7" stroke="#2c2418" stroke-width="3.4" stroke-linecap="round"/><path d="M3 21h12" stroke="#2c2418" stroke-width="1.4"/>',
+};
+
+const MISC_SVG = {
+  coin: GOOD_SVG.gold,
+  crown:
+    '<path d="M3 18l1-10 5 5 3-8 3 8 5-5 1 10z" fill="#d4a83a" stroke="#6b4e12" stroke-width="1"/><rect x="3" y="18" width="18" height="3" fill="#b8892a" stroke="#6b4e12"/>',
+  rail:
+    '<path d="M7 2L4 22M17 2l3 20" stroke="#3a2f25" stroke-width="1.8"/><path d="M5 6h14M4.5 11h15M4 16h16M3.5 21h17" stroke="#7a5a3a" stroke-width="1.6"/>',
+  train:
+    '<rect x="3" y="8" width="11" height="8" fill="#3b4a58" stroke="#111"/><rect x="14" y="5" width="6" height="11" fill="#55687a" stroke="#111"/><rect x="5" y="4" width="3" height="4" fill="#3b4a58" stroke="#111"/><circle cx="7" cy="18" r="2.2" fill="#222"/><circle cx="16" cy="18" r="2.2" fill="#222"/>',
+  worker:
+    '<circle cx="12" cy="6" r="3.5" fill="#6b4a2a"/><path d="M5 21c0-6 3-9 7-9s7 3 7 9z" fill="#6b4a2a"/><path d="M8 4.5h8" stroke="#2c2418" stroke-width="2"/>',
+  skilled:
+    '<circle cx="12" cy="6" r="3.5" fill="#3d5f80"/><path d="M5 21c0-6 3-9 7-9s7 3 7 9z" fill="#3d5f80"/><path d="M15 14l4 4-2 2-4-4z" fill="#c9a84a"/>',
+  fort:
+    '<path d="M3 21V9h3v3h3V9h2v3h2V9h2v3h3V9h3v12z" fill="#8d857c" stroke="#3a342e"/><rect x="10" y="15" width="4" height="6" fill="#3a342e"/>',
+  swords:
+    '<path d="M4 4l12 12M20 4L8 16" stroke="#e8e2cf" stroke-width="2.4" stroke-linecap="round"/><path d="M4 4l12 12M20 4L8 16" stroke="#2c2418" stroke-width="1.2" stroke-linecap="round"/><path d="M14 18l4-4M10 18l-4-4" stroke="#8f2d24" stroke-width="2.2"/>',
+  flask:
+    '<path d="M9 3h6M10 3v6l-5 10c-.5 1 .3 2 1.4 2h11.2c1.1 0 1.9-1 1.4-2l-5-10V3" fill="#d8e6ee" stroke="#2c2418" stroke-width="1.2"/><path d="M7 16h10l1.6 3.3c.3.6-.1 1.2-.8 1.2H6.2c-.7 0-1.1-.6-.8-1.2z" fill="#5c9a6a"/>',
+  scroll:
+    '<path d="M6 4h11c1.5 0 2.5 1 2.5 2.5S18.5 9 17 9H8v10c0 1.5-1 2.5-2.5 2.5S3 20.5 3 19V7c0-1.7 1.3-3 3-3z" fill="#efe0bd" stroke="#6b4e2a"/><path d="M10 12h7M10 15h7M10 18h5" stroke="#6b4e2a"/>',
+  handshake:
+    '<path d="M2 11l4-4 4 2 3-2 5 1 4 4-3 3-1-1-5 5c-1 1-2 1-3 0l-5-5-1 1z" fill="#d9b58a" stroke="#5a3a1a"/><path d="M10 9l-2 3 2 1 3-3" fill="none" stroke="#5a3a1a"/>',
+  factory:
+    '<path d="M2 21V11l5 3v-3l5 3v-3l5 3V4h4v17z" fill="#7a5a4a" stroke="#2c2418"/><rect x="5" y="16" width="2.5" height="2.5" fill="#f0d070"/><rect x="10" y="16" width="2.5" height="2.5" fill="#f0d070"/><rect x="15" y="16" width="2.5" height="2.5" fill="#f0d070"/>',
+};
+
+export type MiscIcon = keyof typeof MISC_SVG;
+
+function wrap(inner: string, size: number): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`;
+}
+
+export function goodIcon(g: GoodId | 'gold', size = 18): string {
+  return wrap(GOOD_SVG[g], size);
+}
+
+export function unitIcon(t: UnitType, size = 18): string {
+  return wrap(UNIT_SVG[t], size);
+}
+
+export function miscIcon(name: MiscIcon, size = 18): string {
+  return wrap(MISC_SVG[name], size);
+}
+
+const imageCache = new Map<string, HTMLImageElement>();
+
+/** Symbol als Bild für das Zeichnen auf dem Canvas. */
+export function iconImage(key: string, svgInner: string): HTMLImageElement {
+  let img = imageCache.get(key);
+  if (!img) {
+    img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(wrap(svgInner, 48));
+    imageCache.set(key, img);
+  }
+  return img;
+}
+
+export function goodImage(g: GoodId | 'gold'): HTMLImageElement {
+  return iconImage(`good-${g}`, GOOD_SVG[g]);
+}
+
+export function miscImage(name: MiscIcon): HTMLImageElement {
+  return iconImage(`misc-${name}`, MISC_SVG[name]);
+}

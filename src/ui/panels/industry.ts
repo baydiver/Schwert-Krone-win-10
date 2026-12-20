@@ -1,0 +1,185 @@
+import {
+  buildTrain,
+  recruitWorker,
+  recruitWorkerCheck,
+  RECRUIT_WORKER,
+  setProduction,
+  TRAIN,
+  trainSkilled,
+  trainSkilledCheck,
+  TRAIN_SKILLED,
+  upgradeBuilding,
+  upgradeCheck,
+  upgradeCost,
+  canAfford,
+  missingText,
+} from '../../engine/actions';
+import { BASE_TRANSPORT, BUILDINGS, BUILDING_IDS, GOODS, MAX_BUILDING_LEVEL } from '../../engine/data';
+import { foodNeed, plannedProduction, rawProduction, type ProductionLimit } from '../../engine/economy';
+import type { GoodId } from '../../engine/types';
+import { buildingCapacity, buildingOutputMult, hasTech, landTileCount, laborTotal } from '../../engine/world';
+import type { App } from '../app';
+import { fmt, h, raw } from '../dom';
+import { miscIcon } from '../icons';
+import { actionButton, goodChip, note, row, section, stepper } from './common';
+
+const LIMIT_TEXT: Record<ProductionLimit, string> = {
+  kapazitaet: 'voll ausgelastet',
+  rohstoffe: 'Rohstoffe fehlen',
+  arbeit: 'Arbeitskräfte fehlen',
+  vorgabe: 'gedrosselt',
+  keine: 'nicht vorhanden',
+};
+
+export function renderIndustry(app: App): HTMLElement {
+  const s = app.state!;
+  const me = s.player;
+  const n = s.nations[me];
+  const root = h('div', { class: 'panel' });
+  const raw0 = rawProduction(s, me);
+  const projected = { ...n.stock };
+  for (const [g, v] of Object.entries(raw0.delivered) as Array<[GoodId, number]>) projected[g] += v;
+  const plan = plannedProduction(n, projected);
+
+  // ---------- Arbeitskräfte ----------
+  const labor = laborTotal(n);
+  const food = foodNeed(n);
+  const foodIn = (raw0.delivered.getreide ?? 0) + (raw0.delivered.vieh ?? 0);
+  const foodStock = n.stock.getreide + n.stock.vieh;
+  const ruralCap = Math.round(landTileCount(s, me) * 1.5) + 10;
+  const work = section(
+    h('span', null, raw(miscIcon('worker', 18), 'ico'), ' Arbeitskräfte'),
+    row('Arbeiter', `${n.workers} (je 1 Arbeitskraft)`),
+    row('Facharbeiter', `${n.skilled} (je 2 Arbeitskraft)`),
+    row('Arbeitskraft', `${fmt(labor)} – davon verplant ${fmt(plan.laborUsed)}`),
+    row('Landbevölkerung', `${n.rural} (höchstens ${ruralCap}) – Quelle für Arbeiter und Rekruten`),
+    row('Nahrungsbedarf', `${food} je Runde · Lieferung ${foodIn} · Lager ${foodStock}`),
+  );
+  if (foodIn + foodStock < food) {
+    work.append(note('Hungersnot droht! Hungernde Arbeiter kehren aufs Land zurück. Baue Acker- und Steppenfelder aus oder kaufe Getreide.', 'bad'));
+  } else if (foodIn < food) {
+    work.append(note('Die Nahrungslieferung deckt den Bedarf nicht – die Vorräte schrumpfen.', 'warn'));
+  }
+  work.append(
+    h(
+      'div',
+      { class: 'actions two' },
+      actionButton('Arbeiter anwerben (+1 Nahrung)', recruitWorkerCheck(n), () => app.act(recruitWorker(s, me), false), {
+        cost: RECRUIT_WORKER,
+        nation: n,
+      }),
+      actionButton('Facharbeiter ausbilden', trainSkilledCheck(n), () => app.act(trainSkilled(s, me), false), {
+        cost: TRAIN_SKILLED,
+        nation: n,
+      }),
+    ),
+  );
+  root.append(work);
+
+  // ---------- Betriebe ----------
+  const plants = section(h('span', null, raw(miscIcon('factory', 18), 'ico'), ' Betriebe in ', n.capitalName));
+  for (const b of BUILDING_IDS) {
+    const def = BUILDINGS[b];
+    const cap = buildingCapacity(n, b);
+    const mult = buildingOutputMult(n, b);
+    const target = n.production[b] < 0 ? cap : Math.min(cap, n.production[b]);
+    const amount = plan.amounts[b];
+    const limit = plan.limits[b];
+    const inputs = (Object.entries(def.inputs) as Array<[GoodId, number]>).map(([g, q]) => goodChip(g, q));
+    const outputs = (Object.entries(def.outputs) as Array<[GoodId, number]>).map(([g, q]) => goodChip(g, q * mult));
+    const card = h(
+      'div',
+      { class: 'plant' },
+      h(
+        'div',
+        { class: 'plant-head' },
+        h('b', null, def.name),
+        h('span', { class: 'muted' }, `Stufe ${n.buildings[b]} · Kapazität ${cap}/Runde`),
+      ),
+      h('div', { class: 'recipe' }, ...inputs, h('span', { class: 'arrow' }, '→'), ...outputs, h('span', { class: 'muted' }, ` · ${def.labor} Arbeit je Einheit`)),
+      h(
+        'div',
+        { class: 'plant-prod' },
+        h('span', null, 'Vorgabe '),
+        stepper(target, 0, cap, (v) => {
+          setProduction(s, me, b, v >= cap ? -1 : v);
+          app.refresh();
+        }),
+        h(
+          'button',
+          {
+            class: `btn small ${n.production[b] < 0 ? 'active' : ''}`,
+            title: 'Immer so viel wie möglich herstellen',
+            onclick: () => {
+              setProduction(s, me, b, -1);
+              app.refresh();
+            },
+          },
+          'Max',
+        ),
+        h(
+          'span',
+          { class: `prod-result ${limit === 'kapazitaet' ? 'ok' : limit === 'vorgabe' ? '' : 'warn'}` },
+          `→ ${amount * mult} ${GOODS[Object.keys(def.outputs)[0] as GoodId].name} (${LIMIT_TEXT[limit]})`,
+        ),
+      ),
+      h('p', { class: 'muted small' }, def.description),
+    );
+    if (n.buildings[b] < MAX_BUILDING_LEVEL) {
+      card.append(
+        actionButton(`Erweitern auf Stufe ${n.buildings[b] + 1}`, upgradeCheck(n, b), () => app.act(upgradeBuilding(s, me, b), false), {
+          cost: upgradeCost(n, b),
+          nation: n,
+          small: true,
+        }),
+      );
+    } else {
+      card.append(h('div', { class: 'muted small' }, 'Höchste Ausbaustufe erreicht.'));
+    }
+    plants.append(card);
+  }
+  plants.append(h('p', { class: 'muted small' }, 'Die Betriebe arbeiten in der Reihenfolge Sägewerk → Stahlwerk → Weberei → Maschinenfabrik → Manufaktur. Erzeugnisse stehen den späteren Betrieben in derselben Runde zur Verfügung.'));
+  root.append(plants);
+
+  // ---------- Transport ----------
+  const perTrain = hasTech(n, 'lokomotive') ? 5 : 3;
+  const trans = section(
+    h('span', null, raw(miscIcon('train', 18), 'ico'), ' Transport'),
+    row('Kapazität', `${raw0.capacity} Einheiten je Runde (${BASE_TRANSPORT} Fuhrwerke + ${n.trains} Güterzüge × ${perTrain})`),
+    row('Förderung', `${raw0.total} angebunden · ${raw0.unconnected} ohne Anbindung`),
+  );
+  if (raw0.total > raw0.capacity) {
+    trans.append(note(`Engpass: ${raw0.total - raw0.capacity} Einheiten Rohstoffe bleiben liegen. Baue weitere Güterzüge.`, 'warn'));
+  }
+  if (raw0.unconnected > 0) {
+    trans.append(note(`${raw0.unconnected} Einheiten werden auf nicht angebundenen Feldern gefördert. Verlängere dein Schienennetz (Kartenmodus „Erschließung“).`, 'info'));
+  }
+  const goods = Object.keys(raw0.raw) as GoodId[];
+  if (goods.length) {
+    trans.append(
+      h(
+        'table',
+        { class: 'table compact' },
+        h('thead', null, h('tr', null, h('th', null, 'Rohstoff'), h('th', null, 'gefördert'), h('th', null, 'geliefert'))),
+        h(
+          'tbody',
+          null,
+          ...goods.map((g) =>
+            h(
+              'tr',
+              null,
+              h('td', null, goodChip(g, GOODS[g].name)),
+              h('td', null, String(raw0.raw[g] ?? 0)),
+              h('td', { class: (raw0.delivered[g] ?? 0) < (raw0.raw[g] ?? 0) ? 'warn' : '' }, String(raw0.delivered[g] ?? 0)),
+            ),
+          ),
+          raw0.gold > 0 ? h('tr', null, h('td', null, goodChip('gold', 'Gold')), h('td', null, String(raw0.gold)), h('td', null, `${raw0.gold * 45} Taler`)) : null,
+        ),
+      ),
+    );
+  }
+  const trainCheck = canAfford(n, TRAIN) ? { ok: true, msg: '' } : { ok: false, msg: missingText(n, TRAIN) };
+  trans.append(actionButton('Güterzug bauen', trainCheck, () => app.act(buildTrain(s, me), false), { cost: TRAIN, nation: n }));
+  root.append(trans);
+  return root;
+}

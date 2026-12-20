@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+    <title>Dampf &amp; Krone</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  </head>
+  <body>
+    <div id="start" class="start-screen"></div>
+    <div id="game" class="game hidden"></div>
+    <div id="modal-root"></div>
+    <div id="toasts"></div>
+    <div id="busy-overlay"><div class="spinner"></div><span>Die Welt dreht sich weiter …</span></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

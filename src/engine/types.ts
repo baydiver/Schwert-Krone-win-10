@@ -1,0 +1,200 @@
+export type GoodId =
+  | 'getreide'
+  | 'vieh'
+  | 'holz'
+  | 'kohle'
+  | 'erz'
+  | 'wolle'
+  | 'bauholz'
+  | 'stahl'
+  | 'tuch'
+  | 'maschinen'
+  | 'waren';
+
+export type TerrainId = 'wasser' | 'acker' | 'weide' | 'steppe' | 'wald' | 'huegel' | 'gebirge' | 'sumpf';
+
+export type BuildingId = 'saegewerk' | 'stahlwerk' | 'weberei' | 'maschinenfabrik' | 'manufaktur';
+
+export type UnitType = 'inf' | 'kav' | 'art';
+
+export type TreatyType = 'handel' | 'pakt' | 'buendnis';
+
+export type Stock = Record<GoodId, number>;
+
+export interface Units {
+  inf: number;
+  kav: number;
+  art: number;
+}
+
+export interface Tile {
+  terrain: TerrainId;
+  /** Provinz-ID, -1 für Wasser */
+  province: number;
+  /** Ausbaustufe 0–3 */
+  level: number;
+  rail: boolean;
+  gold: boolean;
+}
+
+export interface Province {
+  id: number;
+  name: string;
+  /** Nations-ID oder -1 für einen unabhängigen Kleinstaat */
+  owner: number;
+  tiles: number[];
+  /** Feld, auf dem Name und Truppen angezeigt werden */
+  center: number;
+  neighbors: number[];
+  fort: number;
+  garrison: Units;
+}
+
+export interface TurnReport {
+  delivered: Partial<Stock>;
+  lostTransport: number;
+  rawTotal: number;
+  unconnected: number;
+  produced: Partial<Stock>;
+  consumedInputs: Partial<Stock>;
+  laborUsed: number;
+  laborTotal: number;
+  foodNeed: number;
+  foodEaten: number;
+  starving: number;
+  sold: Partial<Stock>;
+  bought: Partial<Stock>;
+  tradeIncome: number;
+  tradeCost: number;
+  taxes: number;
+  goldIncome: number;
+  upkeep: number;
+  disbanded: number;
+  popGrowth: number;
+}
+
+export interface AiPersonality {
+  aggression: number; // 0..1
+  industry: number; // 0..1
+  greed: number; // 0..1 Expansion in Kleinstaaten
+}
+
+export interface Nation {
+  id: number;
+  name: string;
+  title: string;
+  color: string;
+  capitalName: string;
+  capital: number; // Provinz-ID
+  capitalTile: number;
+  isPlayer: boolean;
+  alive: boolean;
+  treasury: number;
+  stock: Stock;
+  workers: number;
+  skilled: number;
+  rural: number;
+  buildings: Record<BuildingId, number>;
+  /** Gewünschte Produktion je Betrieb und Runde; -1 = maximal */
+  production: Record<BuildingId, number>;
+  trains: number;
+  techs: string[];
+  buy: Partial<Stock>;
+  sell: Partial<Stock>;
+  buildPoints: number;
+  diploDone: number[];
+  victories: number;
+  ai: AiPersonality;
+  report: TurnReport | null;
+  history: { prestige: number[]; treasury: number[] };
+  defeatedTurn?: number;
+}
+
+export interface MilitaryOrder {
+  id: number;
+  owner: number;
+  from: number;
+  to: number;
+  units: Units;
+}
+
+export interface Treaty {
+  a: number;
+  b: number;
+  type: TreatyType;
+  since: number;
+}
+
+export type ProposalType = TreatyType | 'frieden';
+
+export interface Proposal {
+  id: number;
+  from: number;
+  to: number;
+  type: ProposalType;
+  turn: number;
+}
+
+export type LogKind = 'info' | 'econ' | 'diplo' | 'war' | 'battle' | 'tech';
+
+export interface LogEntry {
+  turn: number;
+  kind: LogKind;
+  text: string;
+  /** Nationen, die das Ereignis betrifft (für Filterung) */
+  nations: number[];
+}
+
+export interface BattleReport {
+  turn: number;
+  province: number;
+  provinceName: string;
+  attacker: number;
+  defender: number;
+  attackerBefore: Units;
+  defenderBefore: Units;
+  attackerLost: Units;
+  defenderLost: Units;
+  captured: boolean;
+}
+
+export interface MarketState {
+  price: Record<GoodId, number>;
+  history: Record<GoodId, number[]>;
+}
+
+export interface GameSettings {
+  seed: number;
+  size: 'klein' | 'mittel' | 'gross';
+  nations: number;
+  playerNation: number;
+  difficulty: 0 | 1 | 2;
+  maxTurns: number;
+}
+
+export interface GameState {
+  version: number;
+  settings: GameSettings;
+  turn: number;
+  width: number;
+  height: number;
+  tiles: Tile[];
+  provinces: Province[];
+  nations: Nation[];
+  player: number;
+  relations: number[][];
+  war: boolean[][];
+  /** Runde, in der ein Krieg begonnen hat */
+  warSince: number[][];
+  /** Runde, bis zu der zwischen zwei Nationen Waffenstillstand herrscht */
+  truce: number[][];
+  treaties: Treaty[];
+  proposals: Proposal[];
+  orders: MilitaryOrder[];
+  market: MarketState;
+  log: LogEntry[];
+  battles: BattleReport[];
+  rngState: number;
+  nextId: number;
+  gameOver: { winner: number; reason: string; playerWon: boolean } | null;
+}

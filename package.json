@@ -1,0 +1,84 @@
+{
+  "name": "dampf-und-krone",
+  "productName": "Dampf und Krone",
+  "version": "1.0.0",
+  "description": "Rundenbasiertes Wirtschafts- und Strategiespiel im Zeitalter der Industrialisierung – läuft nativ unter Windows 10 und 11.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "start": "npm run build && electron .",
+    "electron": "electron .",
+    "dist:win": "npm run build && electron-builder --win --x64",
+    "dist:dir": "npm run build && electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "author": "Dampf & Krone Projekt",
+  "build": {
+    "appId": "de.dampfundkrone.spiel",
+    "productName": "Dampf und Krone",
+    "copyright": "MIT-Lizenz",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Dampf und Krone",
+      "artifactName": "DampfUndKrone-Setup-${version}.exe",
+      "installerLanguages": [
+        "de_DE"
+      ],
+      "language": "1031"
+    },
+    "portable": {
+      "artifactName": "DampfUndKrone-${version}-portable.exe"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Game"
+    }
+  }
+}
