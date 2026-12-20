@@ -35,6 +35,10 @@ export interface Tile {
   level: number;
   rail: boolean;
   gold: boolean;
+  /** Relative Geländehöhe 0–1 (für Reliefdarstellung) */
+  height?: number;
+  /** Feld liegt an einem Fluss (fruchtbare Aue) */
+  river?: boolean;
 }
 
 export interface Province {
@@ -194,6 +198,8 @@ export interface GameState {
   market: MarketState;
   log: LogEntry[];
   battles: BattleReport[];
+  /** Flussläufe als Folge von Feldern (Quelle → Mündung) */
+  rivers?: number[][];
   rngState: number;
   nextId: number;
   gameOver: { winner: number; reason: string; playerWon: boolean } | null;

@@ -69,7 +69,9 @@ export function tileYield(s: GameState, tile: number): { good: GoodId | 'gold'; 
   if (t.gold) return { good: 'gold', amount: t.level + 1 };
   const res = TERRAINS[t.terrain].resource;
   if (!res) return null;
-  return { good: res, amount: t.level + 1 };
+  // Flussauen sind fruchtbarer
+  const riverBonus = t.river && TERRAINS[t.terrain].category === 'agrar' ? 1 : 0;
+  return { good: res, amount: t.level + 1 + riverBonus };
 }
 
 /** Schienennetz einer Nation, das mit der Hauptstadt verbunden ist. */

@@ -50,3 +50,25 @@ describe('Kartengenerator', () => {
     console.log(s.width, s.height, 'Provinzen', s.provinces.length, 'neutral', s.provinces.filter(p=>p.owner===-1).length, 'je Nation', owned, counts);
   });
 });
+
+describe('Flüsse', () => {
+  it('erzeugt zusammenhängende Flussläufe, die am Meer oder in einem anderen Fluss enden', () => {
+    for (const seed of [3, 17, 2024]) {
+      const s = generateWorld({ ...base, seed });
+      const adj = adjacency(s.width, s.height);
+      expect(s.rivers!.length).toBeGreaterThan(0);
+      for (const r of s.rivers!) {
+        expect(r.length).toBeGreaterThanOrEqual(4);
+        for (let i = 1; i < r.length; i++) expect(adj[r[i - 1]]).toContain(r[i]);
+        for (const t of r) {
+          expect(s.tiles[t].terrain).not.toBe('wasser');
+          expect(s.tiles[t].river).toBe(true);
+        }
+        const end = r[r.length - 1];
+        const mouth = adj[end].some((nb) => s.tiles[nb].terrain === 'wasser');
+        const joins = s.rivers!.some((o) => o !== r && o.includes(end));
+        expect(mouth || joins).toBe(true);
+      }
+    }
+  });
+});

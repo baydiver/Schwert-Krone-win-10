@@ -345,6 +345,10 @@ export function generateWorld(settings: GameSettings): GameState {
     }
   }
 
+  // Höhen und Flüsse (eigener Zufallsgenerator, damit der Rest der Welt unverändert bleibt)
+  for (const i of land) tiles[i].height = Math.round(eRank.get(i)! * 100) / 100;
+  const rivers = generateRivers(tiles, adj, elevation, land, new Rng(settings.seed ^ 0x5f3759df));
+
   // Startausbau und Startbahnen
   for (const n of nations) {
     for (const nb of adj[n.capitalTile]) {
@@ -416,10 +420,61 @@ export function generateWorld(settings: GameSettings): GameState {
       },
     ],
     battles: [],
+    rivers,
     rngState: rng.state,
     nextId: 1,
     gameOver: null,
   };
+}
+
+/** Flüsse entspringen im Bergland und folgen dem Gefälle bis zum Meer. */
+function generateRivers(tiles: Tile[], adj: number[][], elevation: number[], land: number[], rng: Rng): number[][] {
+  const sources = rng.shuffle(
+    land.filter((i) => (tiles[i].terrain === 'gebirge' || tiles[i].terrain === 'huegel') && !adj[i].some((nb) => tiles[nb].terrain === 'wasser')),
+  );
+  const wanted = Math.max(2, Math.round(land.length / 90));
+  const rivers: number[][] = [];
+  const onRiver = new Uint8Array(tiles.length);
+  for (const src of sources) {
+    if (rivers.length >= wanted) break;
+    if (onRiver[src] || adj[src].some((nb) => onRiver[nb])) continue;
+    const path = [src];
+    const inPath = new Set(path);
+    let cur = src;
+    let ok = false;
+    for (let step = 0; step < 40; step++) {
+      if (adj[cur].some((nb) => tiles[nb].terrain === 'wasser')) {
+        ok = true;
+        break;
+      }
+      const joined = adj[cur].find((nb) => onRiver[nb] && !inPath.has(nb));
+      if (joined !== undefined && path.length >= 3) {
+        path.push(joined);
+        ok = true;
+        break;
+      }
+      let next = -1;
+      let best = Infinity;
+      for (const nb of adj[cur]) {
+        if (inPath.has(nb) || tiles[nb].terrain === 'wasser') continue;
+        // Steile Hänge meiden, leicht zufällig mäandern
+        const e = elevation[nb] + rng.next() * 0.04;
+        if (e < best) {
+          best = e;
+          next = nb;
+        }
+      }
+      if (next < 0 || best > elevation[cur] + 0.06) break;
+      path.push(next);
+      inPath.add(next);
+      cur = next;
+    }
+    if (!ok || path.length < 4) continue;
+    for (const t of path) onRiver[t] = 1;
+    rivers.push(path);
+  }
+  for (let i = 0; i < tiles.length; i++) if (onRiver[i]) tiles[i].river = true;
+  return rivers;
 }
 
 function createNation(

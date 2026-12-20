@@ -101,6 +101,11 @@ export function renderSelection(app: App): HTMLElement {
       ),
     );
   }
+  if (t.river) {
+    fieldSection.append(
+      row('Fluss', TERRAINS[t.terrain].category === 'agrar' ? h('span', { class: 'ok' }, 'Flussaue: +1 Ertrag') : 'am Fluss gelegen'),
+    );
+  }
   fieldSection.append(row('Eisenbahn', t.rail ? 'Strecke vorhanden' : isCapital ? 'Knotenpunkt' : 'keine'));
 
   if (own && !isCapital) {

@@ -64,7 +64,8 @@ export class App {
     this.tabNav = h('nav', { class: 'tabs' });
     this.body = h('div', { class: 'tab-body' });
     this.tooltip = h('div', { id: 'tooltip', class: 'hidden' });
-    const mapWrap = h('main', { id: 'map-wrap' }, canvas, this.tools, this.banner);
+    const minimap = h('canvas', { class: 'minimap', title: 'Übersichtskarte – klicken oder ziehen, um dorthin zu springen' }) as HTMLCanvasElement;
+    const mapWrap = h('main', { id: 'map-wrap' }, canvas, this.tools, this.banner, minimap);
     const sidebar = h('aside', { id: 'sidebar' }, this.tabNav, this.body);
     root.append(this.topbar, mapWrap, sidebar, this.tooltip);
     this.renderer = new MapRenderer(canvas, () => this.state, {
@@ -74,6 +75,9 @@ export class App {
     });
     this.renderer.mode = getSetting<MapMode>('mapMode', 'gelaende');
     this.renderer.showLabels = getSetting('labels', true);
+    this.renderer.attachMinimap(minimap);
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    this.renderer.animations = getSetting('animations', !reduceMotion);
     this.renderer.railPreviewOk = (tile) => (this.state ? railCheck(this.state, this.state.player, tile).ok : false);
     this.bindKeys();
   }
@@ -239,6 +243,7 @@ export class App {
       }
       this.renderer.invalidate(true);
       this.refresh(true);
+      this.renderer.playBattleEffects();
       if (s.gameOver) showGameOver(this);
       else if (getSetting('turnReport', true)) showTurnReport(this, fromTurn);
     }, 30);
@@ -397,6 +402,19 @@ export class App {
           },
         },
         'Namen',
+      ),
+      h(
+        'button',
+        {
+          class: `btn small ${r.animations ? 'active' : ''}`,
+          title: 'Züge, Rauch, Wasser und Wolken animieren',
+          onclick: () => {
+            r.animations = !r.animations;
+            setSetting('animations', r.animations);
+            this.renderTools();
+          },
+        },
+        'Animation',
       ),
       h('button', { class: 'btn small', title: 'Zur Hauptstadt (H)', onclick: () => r.centerOn(this.player.capitalTile) }, 'Hauptstadt'),
       h('button', { class: 'btn small', title: 'Hineinzoomen (+)', onclick: () => this.zoomCenter(1.25) }, '+'),
