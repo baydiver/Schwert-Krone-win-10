@@ -1227,3 +1227,47 @@ canvas.preview {
     grid-template-columns: 1fr;
   }
 }
+/* Schmale Fenster und Tablets: Karte oben, Seitenleiste darunter */
+@media (max-width: 900px) {
+  html,
+  body {
+    overflow: auto;
+  }
+  .game {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 58vh auto;
+    height: auto;
+    min-height: 100vh;
+  }
+  #topbar {
+    grid-column: 1;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    gap: 8px 14px;
+  }
+  #topbar .nation-badge b {
+    display: none;
+  }
+  #sidebar {
+    border-left: none;
+    border-top: 2px solid var(--brass);
+  }
+  .tab-body {
+    overflow: visible;
+  }
+  #toasts {
+    left: 50%;
+  }
+  .start-panel {
+    padding: 14px;
+  }
+  .start-title h1 {
+    font-size: 34px;
+  }
+  .nation-grid {
+    grid-template-columns: 1fr;
+  }
+  .choice {
+    flex-wrap: wrap;
+  }
+}

@@ -6,7 +6,7 @@ import type { GameSettings, GameState } from '../engine/types';
 import { h, clear } from './dom';
 import { showHelp } from './menu';
 import { toast } from './modal';
-import { getSetting, importFromFile, loadSlot, setSetting, slotLabel, slotMeta, SLOTS } from './storage';
+import { getSetting, importFromFile, loadSlot, setSetting, slotLabel, slotMeta, SLOTS, storageAvailable } from './storage';
 
 export interface StartCallbacks {
   onStart(s: GameState): void;
@@ -296,6 +296,9 @@ export function renderStartScreen(root: HTMLElement, cb: StartCallbacks): void {
         ),
       ),
     ),
+    storageAvailable()
+      ? null
+      : h('p', { class: 'note warn' }, 'In dieser Umgebung können Spielstände nicht im Browser gespeichert werden. Nutze im Menü „Als Datei exportieren“, sofern verfügbar.'),
     h('footer', { class: 'start-footer muted small' }, 'Eigenständiges Spiel · läuft im Browser und als Windows-10/11-Anwendung'),
   );
   root.append(panel);

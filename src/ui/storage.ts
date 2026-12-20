@@ -14,6 +14,38 @@ export interface SlotMeta {
   savedAt: string;
 }
 
+/** localStorage kann fehlen oder Zugriffe verweigern (z. B. in eingebetteten Frames). */
+function lsGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function lsSet(key: string, value: string): void {
+  localStorage.setItem(key, value);
+}
+
+function lsRemove(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    /* ignorieren */
+  }
+}
+
+export function storageAvailable(): boolean {
+  try {
+    const k = PREFIX + 'probe';
+    localStorage.setItem(k, '1');
+    localStorage.removeItem(k);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function slotLabel(slot: Slot): string {
   return slot === 'auto' ? 'Automatisch' : `Spielstand ${slot}`;
 }
@@ -26,18 +58,18 @@ export function saveToSlot(slot: Slot, s: GameState): void {
     turn: s.turn,
     savedAt: new Date().toLocaleString('de-DE'),
   };
-  localStorage.setItem(PREFIX + 'save.' + slot, serialize(s));
-  localStorage.setItem(PREFIX + 'meta.' + slot, JSON.stringify(meta));
+  lsSet(PREFIX + 'save.' + slot, serialize(s));
+  lsSet(PREFIX + 'meta.' + slot, JSON.stringify(meta));
 }
 
 export function loadSlot(slot: Slot): GameState | null {
-  const text = localStorage.getItem(PREFIX + 'save.' + slot);
+  const text = lsGet(PREFIX + 'save.' + slot);
   if (!text) return null;
   return deserialize(text);
 }
 
 export function slotMeta(slot: Slot): SlotMeta | null {
-  const text = localStorage.getItem(PREFIX + 'meta.' + slot);
+  const text = lsGet(PREFIX + 'meta.' + slot);
   if (!text) return null;
   try {
     return JSON.parse(text) as SlotMeta;
@@ -47,12 +79,12 @@ export function slotMeta(slot: Slot): SlotMeta | null {
 }
 
 export function deleteSlot(slot: Slot): void {
-  localStorage.removeItem(PREFIX + 'save.' + slot);
-  localStorage.removeItem(PREFIX + 'meta.' + slot);
+  lsRemove(PREFIX + 'save.' + slot);
+  lsRemove(PREFIX + 'meta.' + slot);
 }
 
 export function getSetting<T>(key: string, fallback: T): T {
-  const v = localStorage.getItem(PREFIX + 'setting.' + key);
+  const v = lsGet(PREFIX + 'setting.' + key);
   if (v === null) return fallback;
   try {
     return JSON.parse(v) as T;
@@ -62,7 +94,11 @@ export function getSetting<T>(key: string, fallback: T): T {
 }
 
 export function setSetting<T>(key: string, value: T): void {
-  localStorage.setItem(PREFIX + 'setting.' + key, JSON.stringify(value));
+  try {
+    lsSet(PREFIX + 'setting.' + key, JSON.stringify(value));
+  } catch {
+    /* Einstellung gilt dann nur für diese Sitzung */
+  }
 }
 
 /** Spielstand als Datei herunterladen (in Electron öffnet sich ein Speichern-Dialog). */
