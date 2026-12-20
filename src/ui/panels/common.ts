@@ -52,9 +52,6 @@ export function costLine(c: Cost, n?: Nation): HTMLElement {
   if (c.money > 0) {
     parts.push(h('span', { class: `chip ${n && n.treasury < c.money ? 'missing' : ''}`, title: 'Taler' }, icon('coin'), fmt(c.money)));
   }
-  if (c.points) {
-    parts.push(h('span', { class: `chip ${n && n.buildPoints < c.points ? 'missing' : ''}`, title: 'Baupunkte' }, `${c.points} BP`));
-  }
   return h('span', { class: 'cost' }, ...parts);
 }
 

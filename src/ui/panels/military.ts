@@ -1,7 +1,7 @@
 import { cancelOrder, recruitUnit, recruitUnitCheck, unitCost } from '../../engine/actions';
 import { UNITS, UNIT_TYPES, unitCount } from '../../engine/data';
-import { armyUpkeep } from '../../engine/economy';
-import { militaryStrength, nationName, totalUnits, unitAttack, unitDefense } from '../../engine/world';
+import { armyUpkeep, rationNeed } from '../../engine/economy';
+import { militaryStrength, nationName, totalUnits, unitAttack, unitDefense, unitName } from '../../engine/world';
 import type { App } from '../app';
 import { fmt, h, raw } from '../dom';
 import { unitIcon } from '../icons';
@@ -38,7 +38,8 @@ export function renderMilitary(app: App): HTMLElement {
         h(
           'div',
           { class: 'unit-info' },
-          h('b', null, def.name),
+          h('b', null, unitName(n, t)),
+          h('span', { class: 'muted small' }, ` · ${def.name}`),
           h('div', { class: 'muted small' }, `Angriff ${unitAttack(n, t)} · Verteidigung ${unitDefense(n, t)} · Unterhalt ${def.upkeep} Taler/Runde`),
           actionButton('Aufstellen', recruitUnitCheck(s, me, t), () => app.act(recruitUnit(s, me, t)), {
             cost: unitCost(t),
@@ -57,7 +58,9 @@ export function renderMilitary(app: App): HTMLElement {
     'Armee',
     row('Einheiten', unitsLine(total)),
     row('Kampfkraft', fmt(militaryStrength(s, me))),
-    row('Unterhalt', `${fmt(armyUpkeep(s, me))} Taler je Runde (inkl. Festungen)`),
+    row('Unterhalt', `${fmt(armyUpkeep(s, me))} Taler je Runde (inkl. Festungen und Kolonnen)`),
+    row('Proviant', `${rationNeed(s, me)} Konserven je Runde · Lager ${n.stock.konserven}`),
+    n.unsupplied ? note('Das Heer war in der letzten Runde unzureichend versorgt und kämpft mit 80 % seiner Kraft.', 'bad') : null,
   );
   const garrisons = s.provinces.filter((p) => p.owner === me && unitCount(p.garrison) > 0);
   if (garrisons.length) {

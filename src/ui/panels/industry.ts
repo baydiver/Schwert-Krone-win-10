@@ -1,4 +1,10 @@
 import {
+  buildShip,
+  buildShipCheck,
+  SHIP,
+  trainExpert,
+  trainExpertCheck,
+  TRAIN_EXPERT,
   buildTrain,
   recruitWorker,
   recruitWorkerCheck,
@@ -14,13 +20,15 @@ import {
   canAfford,
   missingText,
 } from '../../engine/actions';
-import { BASE_TRANSPORT, BUILDINGS, BUILDING_IDS, GOODS, MAX_BUILDING_LEVEL } from '../../engine/data';
-import { foodNeed, plannedProduction, rawProduction, type ProductionLimit } from '../../engine/economy';
+import { BASE_TRADE, BASE_TRANSPORT, BUILDINGS, BUILDING_IDS, CIVILIANS, CIV_TYPES, CIV_UPKEEP, GOODS, MAX_BUILDING_LEVEL } from '../../engine/data';
+import { civiliansOf, civilianCost, recruitCivilian, recruitCivilianCheck } from '../../engine/civilians';
+import { foodNeed, plannedProduction, rationNeed, rawProduction, tradeCapacity, type ProductionLimit } from '../../engine/economy';
 import type { GoodId } from '../../engine/types';
-import { buildingCapacity, buildingOutputMult, hasTech, landTileCount, laborTotal } from '../../engine/world';
+import { buildingCapacity, buildingOutputMult, hasHomePort, hasTech, landTileCount, laborTotal, shipCapacity } from '../../engine/world';
 import type { App } from '../app';
 import { fmt, h, raw } from '../dom';
-import { miscIcon } from '../icons';
+import { civIcon, miscIcon } from '../icons';
+import { civStatus } from './selection';
 import { actionButton, goodChip, note, row, section, stepper } from './common';
 
 const LIMIT_TEXT: Record<ProductionLimit, string> = {
@@ -51,6 +59,7 @@ export function renderIndustry(app: App): HTMLElement {
     h('span', null, raw(miscIcon('worker', 18), 'ico'), ' Arbeitskräfte'),
     row('Arbeiter', `${n.workers} (je 1 Arbeitskraft)`),
     row('Facharbeiter', `${n.skilled} (je 2 Arbeitskraft)`),
+    row('Meister', `${n.experts} (je 4 Arbeitskraft)`),
     row('Arbeitskraft', `${fmt(labor)} – davon verplant ${fmt(plan.laborUsed)}`),
     row('Landbevölkerung', `${n.rural} (höchstens ${ruralCap}) – Quelle für Arbeiter und Rekruten`),
     row('Nahrungsbedarf', `${food} je Runde · Lieferung ${foodIn} · Lager ${foodStock}`),
@@ -72,9 +81,51 @@ export function renderIndustry(app: App): HTMLElement {
         cost: TRAIN_SKILLED,
         nation: n,
       }),
+      actionButton('Meister ausbilden', trainExpertCheck(n), () => app.act(trainExpert(s, me), false), {
+        cost: TRAIN_EXPERT,
+        nation: n,
+      }),
     ),
   );
+  const rations = rationNeed(s, me);
+  if (rations > 0) {
+    work.append(row('Heeresproviant', `${rations} Konserven je Runde · Lager ${n.stock.konserven}`));
+    if (n.stock.konserven < rations) {
+      work.append(note('Zu wenig Konserven: Das Heer kämpft unversorgt mit 80 % seiner Kraft. Konservenfabrik ausbauen oder Konserven kaufen.', 'warn'));
+    }
+  }
   root.append(work);
+
+  // ---------- Kolonnen ----------
+  const civs = civiliansOf(s, me);
+  const civSec = section(
+    h('span', null, raw(civIcon('pioniere', 18), 'ico'), ' Kolonnen'),
+    h('p', { class: 'muted small' }, `Kolonnen erschließen das Land: Wähle ein Feld auf der Karte, um ihnen Aufträge zu geben (Taste N springt zur nächsten freien Kolonne). Unterhalt: ${CIV_UPKEEP} Taler je Kolonne und Runde.`),
+  );
+  for (const c of civs) {
+    civSec.append(
+      h(
+        'div',
+        { class: 'civ-row clickable', onclick: () => app.select(c.tile, true), title: 'Auf der Karte anzeigen' },
+        raw(civIcon(c.type, 20), 'ico'),
+        h('b', null, CIVILIANS[c.type].name),
+        h('span', { class: `small ${c.job ? 'muted' : 'warn'}` }, civStatus(s, c)),
+      ),
+    );
+  }
+  const recruit = h('div', { class: 'actions' });
+  for (const t of CIV_TYPES) {
+    recruit.append(
+      actionButton(`${CIVILIANS[t].name} aufstellen`, recruitCivilianCheck(s, me, t), () => app.act(recruitCivilian(s, me, t), true), {
+        cost: civilianCost(t),
+        nation: n,
+        small: true,
+      }),
+      h('div', { class: 'small muted' }, CIVILIANS[t].description),
+    );
+  }
+  civSec.append(h('h4', { class: 'sub' }, 'Neue Kolonne (benötigt zusätzlich einen Arbeiter)'), recruit);
+  root.append(civSec);
 
   // ---------- Betriebe ----------
   const plants = section(h('span', null, raw(miscIcon('factory', 18), 'ico'), ' Betriebe in ', n.capitalName));
@@ -181,5 +232,19 @@ export function renderIndustry(app: App): HTMLElement {
   const trainCheck = canAfford(n, TRAIN) ? { ok: true, msg: '' } : { ok: false, msg: missingText(n, TRAIN) };
   trans.append(actionButton('Güterzug bauen', trainCheck, () => app.act(buildTrain(s, me), false), { cost: TRAIN, nation: n }));
   root.append(trans);
+
+  // ---------- Handelsflotte ----------
+  const fleet = section(
+    h('span', null, raw(miscIcon('ship', 18), 'ico'), ' Handelsflotte'),
+    row('Schiffe', `${n.merchantShips} · Laderaum ${shipCapacity(n)} Einheiten (${hasTech(n, 'dampfschiff') ? '6' : '4'} je Schiff)`),
+    row('Küstentransport', `${raw0.seaUsed} von ${raw0.seaRaw} Einheiten aus Häfen verschifft`),
+    row('Außenhandel', `${tradeCapacity(s, me, raw0)} Einheiten je Runde (${BASE_TRADE} über fremde Frachter + freier Laderaum)`),
+    hasHomePort(s, me)
+      ? null
+      : note('Ohne Heimathafen (Küstenhauptstadt oder Hafen am Schienennetz) können keine Schiffe gebaut und Häfen nicht per Schiff angebunden werden.', 'warn'),
+  );
+  if (raw0.seaRaw > raw0.seaUsed) fleet.append(note(`${raw0.seaRaw - raw0.seaUsed} Einheiten bleiben in Häfen liegen – mehr Schiffe bauen.`, 'warn'));
+  fleet.append(actionButton('Handelsschiff bauen', buildShipCheck(s, me), () => app.act(buildShip(s, me), false), { cost: SHIP, nation: n }));
+  root.append(fleet);
   return root;
 }

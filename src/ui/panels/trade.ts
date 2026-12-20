@@ -1,7 +1,8 @@
 import { setTradeOrder } from '../../engine/actions';
 import { GOODS, GOOD_IDS } from '../../engine/data';
 import type { GoodId } from '../../engine/types';
-import { buyPrice, sellPrice, tradeTreatyCount } from '../../engine/world';
+import { rationNeed, tradeCapacity } from '../../engine/economy';
+import { buyPrice, sellPrice, tradePrice, tradeTreatyCount } from '../../engine/world';
 import type { App } from '../app';
 import { fmt, fmt1, h, signed } from '../dom';
 import { goodName, note, section, sparkline, stepper } from './common';
@@ -12,14 +13,29 @@ export function renderTrade(app: App): HTMLElement {
   const n = s.nations[me];
   const root = h('div', { class: 'panel' });
   const treaties = tradeTreatyCount(s, me);
+  const cap = tradeCapacity(s, me);
+  let ordered = 0;
+  for (const g of GOOD_IDS) ordered += (n.sell[g] ?? 0) + (n.buy[g] ?? 0);
+  const r = n.report;
+  const partners = r ? Object.entries(r.partners).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]) : [];
   root.append(
     section(
-      'Weltmarkt',
+      'Handel',
       h(
         'p',
         { class: 'muted' },
-        `Aufträge werden am Ende jeder Runde ausgeführt und gelten weiter, bis du sie änderst. Du erhältst ${90 + Math.min(3, treaties) * 2} % des Marktpreises beim Verkauf (+2 % je Handelsabkommen, höchstens +6 %) und zahlst 110 % beim Einkauf. Große Mengen drücken bzw. treiben den Preis.`,
+        `Aufträge gelten jede Runde, bis du sie änderst. Zuerst wird mit anderen Großmächten gehandelt – zum Handelspreis, Embargos ausgenommen, Handelspartner bevorzugt. Was übrig bleibt, verkauft der Weltmarkt für ${85 + Math.min(3, treaties) * 2} % bzw. liefert für 115 % des Preises.`,
       ),
+      h(
+        'div',
+        { class: `kv ${ordered > cap ? 'warn' : ''}` },
+        h('span', { class: 'k' }, 'Laderaum je Runde'),
+        h('span', { class: 'v' }, `${cap} Einheiten · beauftragt ${ordered}${r ? ` · zuletzt gehandelt ${r.tradeVolume}` : ''}`),
+      ),
+      ordered > cap ? note('Mehr beauftragt als Laderaum vorhanden – alle Aufträge werden anteilig gekürzt. Mehr Handelsschiffe bauen (Industrie).', 'warn') : null,
+      partners.length
+        ? h('div', { class: 'small' }, 'Handelspartner der letzten Runde: ', partners.map(([id, v]) => `${s.nations[Number(id)].name} (${v})`).join(', '))
+        : null,
     ),
   );
 
@@ -36,7 +52,7 @@ export function renderTrade(app: App): HTMLElement {
     const side: 'none' | 'buy' | 'sell' = sellAmt > 0 ? 'sell' : buyAmt > 0 ? 'buy' : 'none';
     const amount = side === 'sell' ? sellAmt : side === 'buy' ? buyAmt : 0;
     if (side === 'sell') expectIn += Math.min(amount, n.stock[g]) * sellPrice(s, me, g);
-    if (side === 'buy') expectOut += amount * buyPrice(s, g);
+    if (side === 'buy') expectOut += amount * tradePrice(s, g);
     const sideSelect = h(
       'select',
       {
@@ -67,7 +83,7 @@ export function renderTrade(app: App): HTMLElement {
       side === 'sell'
         ? h('span', { class: 'pos' }, `+${fmt(Math.min(amount, n.stock[g]) * sellPrice(s, me, g))}`)
         : side === 'buy'
-          ? h('span', { class: 'neg' }, `−${fmt(amount * buyPrice(s, g))}`)
+          ? h('span', { class: 'neg' }, `−${fmt(amount * tradePrice(s, g))}`)
           : h('span', { class: 'muted' }, '');
     return h(
       'tr',
@@ -78,7 +94,7 @@ export function renderTrade(app: App): HTMLElement {
         { class: 'num', title: `Basispreis ${GOODS[g].basePrice} · Verkauf ${sellPrice(s, me, g)} / Kauf ${buyPrice(s, g)}` },
         h('span', { class: trendCls }, trend),
         h('b', null, ` ${fmt1(price)}`),
-        h('div', { class: 'muted small' }, `V ${sellPrice(s, me, g)} / K ${buyPrice(s, g)}`),
+        h('div', { class: 'muted small', title: 'Handelspreis zwischen Nationen / Weltmarkt Verkauf / Weltmarkt Kauf' }, `H ${tradePrice(s, g)} · W ${sellPrice(s, me, g)}/${buyPrice(s, g)}`),
         sparkline(hist.slice(-20), 64, 14),
       ),
       h('td', null, h('div', { class: 'trade-ctl' }, sideSelect, amountCtl, sum)),
@@ -101,7 +117,7 @@ export function renderTrade(app: App): HTMLElement {
       h(
         'div',
         { class: 'trade-sum' },
-        h('span', null, `Erwartete Erlöse: `, h('b', { class: 'pos' }, `+${fmt(expectIn)}`)),
+        h('span', null, `Mindesterlös: `, h('b', { class: 'pos' }, `+${fmt(expectIn)}`)),
         h('span', null, ` · Ausgaben: `, h('b', { class: 'neg' }, `−${fmt(expectOut)}`)),
         h('span', null, ` · Saldo: `, h('b', null, signed(expectIn - expectOut))),
       ),
@@ -147,8 +163,10 @@ function suggestSales(app: App): void {
   const me = s.player;
   const n = s.nations[me];
   const keep: Partial<Record<GoodId, number>> = {
-    getreide: (n.workers + n.skilled) * 2,
-    vieh: 6,
+    getreide: (n.workers + n.skilled + n.experts) * 2 + 2 * n.buildings.konservenfabrik,
+    vieh: 6 + 2 * n.buildings.konservenfabrik,
+    konserven: rationNeed(s, me) * 3 + 4,
+    ruestung: 6,
     holz: 3 * n.buildings.saegewerk,
     kohle: 3 * n.buildings.stahlwerk,
     erz: 3 * n.buildings.stahlwerk,

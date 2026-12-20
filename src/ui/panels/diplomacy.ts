@@ -9,10 +9,12 @@ import {
   sendGift,
   TREATY_NAMES,
 } from '../../engine/diplomacy';
+import { LEGATION_COST } from '../../engine/data';
+import { legationCheck, openLegation, setEmbargo, setSubsidy } from '../../engine/diplomacy';
 import { Rng } from '../../engine/rng';
 import { prestige } from '../../engine/score';
 import type { ProposalType, TreatyType } from '../../engine/types';
-import { hasTreaty, militaryStrength, areNeighbors } from '../../engine/world';
+import { hasTreaty, influenceOf, militaryStrength, areNeighbors } from '../../engine/world';
 import type { App } from '../app';
 import { fmt, h } from '../dom';
 import { confirmDialog } from '../modal';
@@ -144,8 +146,84 @@ export function renderDiplomacy(app: App): HTMLElement {
       );
     }
     if (done) actions.append(h('div', { class: 'muted small' }, 'In dieser Runde wurde bereits verhandelt.'));
+    // Gesandtschaft, Embargo, Subvention
+    const level = n.legations[o.id] ?? 0;
+    const theirs = o.legations[me] ?? 0;
+    const lcheck = legationCheck(s, me, o.id);
+    const extra = h(
+      'div',
+      { class: 'diplo-extra' },
+      h('span', { class: 'small' }, `Vertretung: ${['keine', 'Gesandtschaft', 'Botschaft'][level]}${theirs ? ` · ${o.name} hat eine ${theirs === 2 ? 'Botschaft' : 'Gesandtschaft'} bei dir` : ''}`),
+      level < 2
+        ? h(
+            'button',
+            { class: 'btn small', disabled: !lcheck.ok, title: lcheck.msg, onclick: () => app.act(openLegation(s, me, o.id), false) },
+            `${level === 0 ? 'Gesandtschaft' : 'Botschaft'} eröffnen (${LEGATION_COST[level + 1]} Taler)`,
+          )
+        : null,
+      h(
+        'label',
+        { class: 'check small' },
+        h('input', {
+          type: 'checkbox',
+          checked: n.embargo.includes(o.id),
+          onchange: (e: Event) => app.act(setEmbargo(s, me, o.id, (e.target as HTMLInputElement).checked), false),
+        }),
+        ' Embargo',
+      ),
+      h(
+        'label',
+        { class: 'small' },
+        'Subvention ',
+        (() => {
+          const sel = h(
+            'select',
+            {
+              class: 'select small',
+              onchange: () => app.act(setSubsidy(s, me, o.id, Number(sel.value) as 0 | 10 | 20), false),
+            },
+            ...[0, 10, 20].map((v) => h('option', { value: v, selected: (n.subsidy[o.id] ?? 0) === v }, v ? `${v} % Nachlass` : 'keine')),
+          ) as HTMLSelectElement;
+          return sel;
+        })(),
+      ),
+    );
+    actions.append(extra);
     card.append(actions);
     root.append(card);
+  }
+
+  // Kleinstaaten
+  const minors = s.provinces.filter((p) => p.owner === -1);
+  if (minors.length) {
+    root.append(
+      section(
+        'Unabhängige Kleinstaaten',
+        h('p', { class: 'muted small' }, 'Gesandtschaften lassen den Einfluss jede Runde wachsen; ab 50 ist ein Anschlussvertrag möglich, bei 100 schließt sich der Kleinstaat freiwillig an. Wähle einen Kleinstaat auf der Karte für Aktionen.'),
+        h(
+          'table',
+          { class: 'table compact clickable' },
+          h('thead', null, h('tr', null, h('th', null, 'Kleinstaat'), h('th', { class: 'num' }, 'Dein Einfluss'), h('th', null, 'Stärkster Rivale'))),
+          h(
+            'tbody',
+            null,
+            ...minors
+              .sort((a, b) => influenceOf(b, me) - influenceOf(a, me))
+              .map((p) => {
+                const rival = s.nations.filter((o) => o.alive && o.id !== me).sort((a, b) => influenceOf(p, b.id) - influenceOf(p, a.id))[0];
+                const rv = rival ? influenceOf(p, rival.id) : 0;
+                return h(
+                  'tr',
+                  { onclick: () => app.selectProvince(p.id) },
+                  h('td', null, p.name, n.minorLegations.includes(p.id) ? ' ✉' : ''),
+                  h('td', { class: 'num' }, String(Math.round(influenceOf(p, me)))),
+                  h('td', { class: 'small' }, rival && rv > 0 ? `${rival.name} ${Math.round(rv)}` : '–'),
+                );
+              }),
+          ),
+        ),
+      ),
+    );
   }
 
   const fallen = s.nations.filter((o) => !o.alive);

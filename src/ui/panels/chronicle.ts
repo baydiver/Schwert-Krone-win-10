@@ -40,7 +40,10 @@ export function productionSection(r: TurnReport): HTMLElement {
     row('Gekauft', goodsList(r.bought)),
     row('Arbeitskraft', `${fmt(r.laborUsed)} von ${fmt(r.laborTotal)} genutzt`),
     row('Nahrung', `${r.foodEaten} von ${r.foodNeed} gedeckt${r.starving ? ` – ${r.starving} hungern!` : ''}`),
-    r.lostTransport ? row('Liegengeblieben', `${r.lostTransport} Einheiten (Transportengpass)`) : null,
+    r.lostTransport ? row('Liegengeblieben', `${r.lostTransport} Einheiten (Bahn-Transportengpass)`) : null,
+    r.seaDelivered || r.seaLost ? row('Küstentransport', `${r.seaDelivered} verschifft${r.seaLost ? `, ${r.seaLost} blieben in Häfen liegen` : ''}`) : null,
+    row('Außenhandel', `${r.tradeVolume} von ${r.tradeCapacity} Einheiten Laderaum`),
+    r.rations ? row('Heeresproviant', `${r.rations - r.rationsMissing} von ${r.rations} Konserven${r.rationsMissing ? ' – Heer unversorgt!' : ''}`) : null,
     r.disbanded ? row('Entlassen', `${r.disbanded} Einheit (leere Kasse)`) : null,
   );
 }

@@ -756,3 +756,141 @@ export function drawVignette(ctx: Ctx, w: number, h: number): void {
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 }
+
+// ---------------------------------------------------------------------------
+// Verkehrsbauten und Bodenschätze
+// ---------------------------------------------------------------------------
+
+export function drawDepot(ctx: Ctx, cx: number, cy: number): void {
+  const x = cx + 6;
+  const y = cy - 1;
+  shadowEllipse(ctx, x + 6, y + 1, 9, 2.2, 0.25);
+  ctx.fillStyle = '#9a6a3a';
+  ctx.strokeStyle = '#2c2418';
+  ctx.lineWidth = 0.8;
+  ctx.fillRect(x, y - 7, 12, 7);
+  ctx.strokeRect(x, y - 7, 12, 7);
+  ctx.beginPath();
+  ctx.moveTo(x - 1.5, y - 7);
+  ctx.lineTo(x + 6, y - 11);
+  ctx.lineTo(x + 13.5, y - 7);
+  ctx.closePath();
+  ctx.fillStyle = '#5c4a3a';
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#3a2a1a';
+  ctx.fillRect(x + 4, y - 5, 4, 5);
+  // Rampe mit Kisten
+  ctx.fillStyle = '#c9a473';
+  ctx.fillRect(x - 4, y - 3, 3, 3);
+  ctx.strokeRect(x - 4, y - 3, 3, 3);
+}
+
+export function drawPort(ctx: Ctx, cx: number, cy: number, dx: number, dy: number): void {
+  // Steg in Richtung Wasser (dx, dy normiert)
+  const len = 18;
+  const nx = -dy;
+  const ny = dx;
+  ctx.strokeStyle = '#5a3a1e';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'butt';
+  ctx.beginPath();
+  ctx.moveTo(cx + dx * 6, cy + dy * 6);
+  ctx.lineTo(cx + dx * len, cy + dy * len);
+  ctx.stroke();
+  ctx.strokeStyle = '#2c2418';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  for (let k = 8; k <= len; k += 3) {
+    ctx.moveTo(cx + dx * k + nx * 2, cy + dy * k + ny * 2);
+    ctx.lineTo(cx + dx * k - nx * 2, cy + dy * k - ny * 2);
+  }
+  ctx.stroke();
+  // Lagerhaus
+  ctx.fillStyle = '#d8ccb4';
+  ctx.strokeStyle = '#2c2418';
+  ctx.fillRect(cx - 7, cy - 6, 10, 7);
+  ctx.strokeRect(cx - 7, cy - 6, 10, 7);
+  ctx.fillStyle = '#4a5f73';
+  ctx.beginPath();
+  ctx.moveTo(cx - 8, cy - 6);
+  ctx.lineTo(cx - 2, cy - 10);
+  ctx.lineTo(cx + 4, cy - 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // kleines Segelschiff am Steg
+  const sx = cx + dx * len + nx * 7;
+  const sy = cy + dy * len + ny * 7;
+  ctx.fillStyle = '#6b4a2a';
+  ctx.beginPath();
+  ctx.moveTo(sx - 5, sy);
+  ctx.lineTo(sx + 5, sy);
+  ctx.lineTo(sx + 3, sy + 2.5);
+  ctx.lineTo(sx - 3, sy + 2.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#2c2418';
+  ctx.beginPath();
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(sx, sy - 8);
+  ctx.stroke();
+  ctx.fillStyle = '#f4ecd9';
+  ctx.beginPath();
+  ctx.moveTo(sx + 0.5, sy - 7.5);
+  ctx.lineTo(sx + 5, sy - 2);
+  ctx.lineTo(sx + 0.5, sy - 1.5);
+  ctx.closePath();
+  ctx.fill();
+}
+
+export function drawWell(ctx: Ctx, cx: number, cy: number): void {
+  const x = cx - 8;
+  const y = cy + 9;
+  shadowEllipse(ctx, x + 2, y, 6, 1.8, 0.25);
+  ctx.strokeStyle = '#2a2420';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x - 5, y);
+  ctx.lineTo(x, y - 18);
+  ctx.lineTo(x + 5, y);
+  for (let k = 1; k < 4; k++) {
+    const yy = y - k * 4.5;
+    const w = 5 - k * 1.2;
+    ctx.moveTo(x - w, yy);
+    ctx.lineTo(x + w, yy);
+  }
+  ctx.stroke();
+  ctx.fillStyle = '#1e1a16';
+  ctx.beginPath();
+  ctx.ellipse(x + 6, y - 0.5, 3.5, 1.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+export function drawOilSeep(ctx: Ctx, cx: number, cy: number): void {
+  ctx.fillStyle = 'rgba(20,16,12,0.85)';
+  ctx.beginPath();
+  ctx.ellipse(cx - 9, cy + 8, 4.5, 2, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(120,120,160,0.6)';
+  ctx.beginPath();
+  ctx.ellipse(cx - 10, cy + 7.4, 1.6, 0.6, 0.3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+export function drawRichVein(ctx: Ctx, cx: number, cy: number): void {
+  ctx.strokeStyle = 'rgba(255,240,190,0.95)';
+  ctx.lineWidth = 1.1;
+  const x = cx + 11;
+  const y = cy + 4;
+  ctx.beginPath();
+  ctx.moveTo(x - 3, y);
+  ctx.lineTo(x + 3, y);
+  ctx.moveTo(x, y - 3);
+  ctx.lineTo(x, y + 3);
+  ctx.moveTo(x - 2, y - 2);
+  ctx.lineTo(x + 2, y + 2);
+  ctx.moveTo(x + 2, y - 2);
+  ctx.lineTo(x - 2, y + 2);
+  ctx.stroke();
+}

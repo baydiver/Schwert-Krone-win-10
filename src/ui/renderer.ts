@@ -2,10 +2,23 @@ import { BUILDING_IDS, NEUTRAL_COLOR, TERRAINS, UNIT_TYPES, unitCount } from '..
 import { adjacency, hexCorners, pixelToTile, sharedEdge, SQRT3, tileCenter } from '../engine/hex';
 import type { GameState } from '../engine/types';
 import { connectedTiles, tileOwner, tileYield } from '../engine/world';
-import { goodImage, miscImage } from './icons';
+import { civImage, goodImage, miscImage } from './icons';
 import { MapEffects } from './render/effects';
 import { alpha, mix, seasonOf, seeded, shade, terrainColor, TERRAIN_HEIGHT, type Season } from './render/palette';
-import { drawCapital, drawCompass, drawImprovement, drawSoldier, drawTerrainDetail, drawTown, drawVignette } from './render/sprites';
+import {
+  drawCapital,
+  drawCompass,
+  drawDepot,
+  drawImprovement,
+  drawOilSeep,
+  drawPort,
+  drawRichVein,
+  drawSoldier,
+  drawTerrainDetail,
+  drawTown,
+  drawVignette,
+  drawWell,
+} from './render/sprites';
 
 export type MapMode = 'gelaende' | 'politisch' | 'erschliessung';
 
@@ -433,6 +446,7 @@ export class MapRenderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawBattles(s, ctx);
     this.drawArmies(s, ctx);
+    this.drawCivilians(s, ctx, now);
     if (this.showLabels) this.drawLabels(s, ctx);
     drawVignette(ctx, vw, vh);
     drawCompass(ctx, vw - 52, vh - 58, 30);
@@ -775,6 +789,29 @@ export class MapRenderer {
       drawImprovement(ctx, i, cat, t.level, cx, cy, t.gold);
     }
 
+    // Bodenschätze, Bohrtürme, Depots und Häfen
+    for (let i = 0; i < s.tiles.length; i++) {
+      const t = s.tiles[i];
+      if (t.province < 0) continue;
+      const [cx, cy] = this.center(s, i);
+      if (t.well) drawWell(ctx, cx, cy);
+      else if (t.oil) drawOilSeep(ctx, cx, cy);
+      if (t.rich) drawRichVein(ctx, cx, cy);
+      if (t.structure === 'depot') drawDepot(ctx, cx, cy);
+      else if (t.structure === 'hafen') {
+        const sea = adj[i].find((nb) => s.tiles[nb].terrain === 'wasser');
+        let dx = 1;
+        let dy = 0;
+        if (sea !== undefined) {
+          const [sx, sy] = this.center(s, sea);
+          const l = Math.hypot(sx - cx, sy - cy) || 1;
+          dx = (sx - cx) / l;
+          dy = (sy - cy) / l;
+        }
+        drawPort(ctx, cx, cy, dx, dy);
+      }
+    }
+
     // Grenzen: Reichsgrenzen mit weichem Schein, Provinzgrenzen gestrichelt
     const nationEdges = new Map<number, Path2D>();
     const neutralEdges = new Path2D();
@@ -1067,6 +1104,53 @@ export class MapRenderer {
         this.drawCountPill(ctx, baseX + 4 * sc + ((types.length - 1) * step) / 2, footY + 3 * sc, String(count), color, p.fort);
       } else {
         this.drawCountPill(ctx, x, y + (isCap ? 22 : 12) * this.zoom, String(count), color, p.fort);
+      }
+    }
+  }
+
+  private drawCivilians(s: GameState, ctx: CanvasRenderingContext2D, now: number): void {
+    if (this.zoom < 0.5) return;
+    const [vw, vh] = this.viewSize();
+    const perTile = new Map<number, number>();
+    const r = Math.max(7, Math.min(13, 10 * this.zoom));
+    for (const c of s.civilians) {
+      const k = perTile.get(c.tile) ?? 0;
+      perTile.set(c.tile, k + 1);
+      const [wx, wy] = this.center(s, c.tile);
+      let [x, y] = this.toScreen(wx, wy);
+      x -= (16 + k * 11) * this.zoom;
+      y += 2 * this.zoom - k * 4 * this.zoom;
+      if (x < -20 || y < -20 || x > vw + 20 || y > vh + 20) continue;
+      const color = s.nations[c.owner]?.color ?? NEUTRAL_COLOR;
+      const idleOwn = c.owner === s.player && !c.job;
+      ctx.beginPath();
+      ctx.arc(x + 1, y + 1.5, r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#f4ecd9';
+      ctx.fill();
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      if (idleOwn && this.animationsOn) {
+        ctx.beginPath();
+        ctx.arc(x, y, r + 2.5 + Math.sin(now * 4) * 1.2, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,240,180,0.9)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+      const img = civImage(c.type);
+      if (img.complete) ctx.drawImage(img, x - r * 0.75, y - r * 0.75, r * 1.5, r * 1.5);
+      if (c.job) {
+        ctx.beginPath();
+        ctx.arc(x + r * 0.75, y - r * 0.75, 3, 0, Math.PI * 2);
+        ctx.fillStyle = c.job.paid ? '#4f8a3e' : '#c9922e';
+        ctx.fill();
+        ctx.strokeStyle = '#1e160e';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
       }
     }
   }

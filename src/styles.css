@@ -598,6 +598,39 @@ input.num::-webkit-inner-spin-button {
   color: #1c3f66;
 }
 
+.civ-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 4px 0;
+  border-bottom: 1px dotted #d3c29e;
+  font-size: 12.5px;
+}
+.civ-row.clickable {
+  cursor: pointer;
+}
+.civ-row.clickable:hover {
+  background: #f3e6c8;
+}
+h4.sub {
+  font-family: var(--serif);
+  font-size: 13.5px;
+  margin: 10px 0 2px;
+}
+.diplo-extra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dotted #d3c29e;
+}
+#topbar .stat.clickable {
+  cursor: pointer;
+}
 .plant {
   border: 1px solid #d3c29e;
   background: #f8f1df;

@@ -1,39 +1,28 @@
-import {
-  acquireCheck,
-  acquireProvince,
-  buildFort,
-  buildRail,
-  cancelOrder,
-  developCheck,
-  developCost,
-  developTile,
-  DRAIN_COST,
-  drainCheck,
-  drainSwamp,
-  fortCheck,
-  fortCost,
-  orderCheck,
-  orderMove,
-  railCheck,
-  railCost,
-} from '../../engine/actions';
-import { TERRAINS, UNITS, UNIT_TYPES, unitCount, FORT_MAX } from '../../engine/data';
+import { acquireCheck, acquireProvince, buildFort, cancelOrder, fortCheck, fortCost, orderCheck, orderMove } from '../../engine/actions';
+import { cancelJob, civiliansAt, civiliansOf, jobLabel, jobOptions, orderJob, type JobOption } from '../../engine/civilians';
+import { AID_COST, CIVILIANS, MINOR_LEGATION_COST, TERRAINS, UNIT_TYPES, unitCount, FORT_MAX } from '../../engine/data';
+import { aidCheck, minorLegationCheck, openMinorLegation, sendAid } from '../../engine/diplomacy';
+import { hexDistance } from '../../engine/hex';
 import { provinceDefensePower } from '../../engine/military';
-import type { GoodId } from '../../engine/types';
+import type { Civilian, GameState, GoodId, JobKind } from '../../engine/types';
 import {
   armyAttack,
   availableUnits,
   connectedTiles,
+  influenceOf,
   maxTileLevel,
   nationName,
   provinceDefenseBonus,
   provincePrice,
+  tileCategory,
   tileOwner,
   tileYield,
+  unitName,
 } from '../../engine/world';
 import type { App } from '../app';
 import { fmt, h, raw } from '../dom';
-import { unitIcon } from '../icons';
+import { civIcon, unitIcon } from '../icons';
+import { confirmDialog } from '../modal';
 import { actionButton, flag, goodChip, note, row, section, stepper, unitsLine } from './common';
 
 export function renderSelection(app: App): HTMLElement {
@@ -51,7 +40,8 @@ export function renderSelection(app: App): HTMLElement {
           { class: 'hints' },
           h('li', null, 'Klicke auf ein Feld, um es auszuwählen.'),
           h('li', null, 'Ziehen mit der Maus verschiebt die Karte, das Mausrad zoomt.'),
-          h('li', null, 'Mit „Bahnbau“ (Taste B) verlegst du Schienen. Nur angebundene Felder liefern Rohstoffe.'),
+          h('li', null, 'Kolonnen (Kreis-Symbole auf der Karte) erschließen das Land. Wähle ein Feld, um ihnen Aufträge zu geben; N springt zur nächsten freien Kolonne.'),
+          h('li', null, 'Nur Felder an Hauptstadt, Depots oder Häfen liefern Rohstoffe. „Bahnbau“ (Taste B) schickt Pioniere los.'),
           h('li', null, 'In „Industrie“ verarbeitest du Rohstoffe, in „Handel“ kaufst und verkaufst du auf dem Weltmarkt.'),
           h('li', null, '„Runde beenden“ (Enter) lässt ein halbes Jahr vergehen.'),
         ),
@@ -78,13 +68,15 @@ export function renderSelection(app: App): HTMLElement {
   if (isCapital) {
     fieldSection.append(h('p', { class: 'muted' }, 'Die Hauptstadt ist Sitz der Industrie und Knotenpunkt des Schienennetzes. Ihr direktes Umland ist immer angebunden.'));
   } else if (y) {
-    const cat = t.gold ? 'bergbau' : TERRAINS[t.terrain].category;
+    const cat = tileCategory(s, tile);
     const maxLvl = owner >= 0 ? maxTileLevel(s.nations[owner], cat) : 1;
     fieldSection.append(
       row('Rohstoff', h('span', null, goodChip(y.good, y.amount), ' je Runde')),
-      row('Ausbaustufe', `${t.level} von ${maxLvl}${maxLvl < 3 ? ' (mehr mit Erfindungen)' : ''}`),
+      t.well ? row('Bohrturm', 'in Betrieb') : row('Ausbaustufe', `${t.level} von ${maxLvl}${maxLvl < 3 ? ' (mehr mit Erfindungen)' : ''}`),
     );
     if (t.gold) fieldSection.append(note(`Goldvorkommen: jede Einheit bringt 45 Taler direkt in die Staatskasse.`, 'good'));
+    if (t.rich) fieldSection.append(note('Reiche Ader: +1 Ertrag.', 'good'));
+    if (t.oil && !t.well) fieldSection.append(note('Erkundetes Ölfeld: Mit der Erfindung „Ölbohrung“ kann eine Bergbaukolonne einen Bohrturm errichten.', 'good'));
   } else {
     fieldSection.append(
       h('p', { class: 'muted' }, t.terrain === 'sumpf' ? 'Sumpfland liefert keine Rohstoffe. Mit „Melioration“ kann es trockengelegt werden.' : 'Dieses Feld liefert keine Rohstoffe.'),
@@ -95,12 +87,18 @@ export function renderSelection(app: App): HTMLElement {
     fieldSection.append(
       row(
         'Anbindung',
-        conn[tile]
-          ? h('span', { class: 'ok' }, '✔ angebunden')
-          : h('span', { class: 'bad' }, '✖ nicht angebunden – Bahn bis an dieses Feld bauen'),
+        conn[tile] === 1
+          ? h('span', { class: 'ok' }, '✔ per Bahn angebunden')
+          : conn[tile] === 2
+            ? h('span', { class: 'ok' }, '✔ per Schiff angebunden')
+            : h('span', { class: 'bad' }, '✖ nicht angebunden – Depot oder Hafen in der Nähe nötig'),
       ),
     );
   }
+  if (['huegel', 'gebirge', 'steppe', 'sumpf'].includes(t.terrain) && !isCapital) {
+    fieldSection.append(row('Bodenschätze', t.surveyed ? (t.gold || t.oil || t.rich ? 'erkundet – fündig' : 'erkundet – nichts gefunden') : 'unerkundet (Landvermesser)'));
+  }
+  if (t.structure) fieldSection.append(row('Bauwerk', t.structure === 'depot' ? 'Depot (sammelt das Umland ein)' : 'Hafen (sammelt das Umland per Schiff ein)'));
   if (t.river) {
     fieldSection.append(
       row('Fluss', TERRAINS[t.terrain].category === 'agrar' ? h('span', { class: 'ok' }, 'Flussaue: +1 Ertrag') : 'am Fluss gelegen'),
@@ -108,27 +106,9 @@ export function renderSelection(app: App): HTMLElement {
   }
   fieldSection.append(row('Eisenbahn', t.rail ? 'Strecke vorhanden' : isCapital ? 'Knotenpunkt' : 'keine'));
 
-  if (own && !isCapital) {
-    const actions = h('div', { class: 'actions' });
-    if (y) {
-      actions.append(
-        actionButton(
-          `Ausbauen auf Stufe ${t.level + 1}`,
-          developCheck(s, me, tile),
-          () => app.act(developTile(s, me, tile)),
-          { cost: t.level < 3 ? developCost(s, tile) : undefined, nation: n, primary: true },
-        ),
-      );
-    }
-    if (t.terrain === 'sumpf') {
-      actions.append(actionButton('Trockenlegen', drainCheck(s, me, tile), () => app.act(drainSwamp(s, me, tile)), { cost: DRAIN_COST, nation: n }));
-    }
-    if (!t.rail) {
-      actions.append(actionButton('Bahnstrecke bauen', railCheck(s, me, tile), () => app.act(buildRail(s, me, tile)), { cost: railCost(s, tile), nation: n }));
-    }
-    fieldSection.append(actions);
-  }
   root.append(fieldSection);
+  const civSection = civilianSection(app, tile);
+  if (civSection) root.append(civSection);
 
   // ---------- Provinz ----------
   const ownerName = owner >= 0 ? s.nations[owner].title : 'Unabhängiger Kleinstaat';
@@ -149,12 +129,23 @@ export function renderSelection(app: App): HTMLElement {
   );
 
   if (owner === -1) {
-    const price = provincePrice(s, p);
+    const price = provincePrice(s, p, me);
+    const infl = influenceOf(p, me);
+    const rivals = s.nations
+      .filter((o) => o.alive && o.id !== me && influenceOf(p, o.id) > 0)
+      .sort((a, b) => influenceOf(p, b.id) - influenceOf(p, a.id))
+      .slice(0, 2);
     provSection.append(
-      note('Unabhängige Kleinstaaten können per Anschlussvertrag erworben oder von einer angrenzenden eigenen Provinz aus besetzt werden.'),
-      actionButton(`Anschluss per Vertrag (${fmt(price)} Taler)`, acquireCheck(s, me, p.id), () => app.act(acquireProvince(s, me, p.id)), {
-        primary: true,
-      }),
+      row('Dein Einfluss', h('span', null, h('b', null, `${Math.round(infl)} / 100`), n.minorLegations.includes(p.id) ? ' · Gesandtschaft vor Ort' : '')),
+      ...(rivals.length ? [row('Konkurrenz', rivals.map((o) => `${o.name} ${Math.round(influenceOf(p, o.id))}`).join(', '))] : []),
+      note('Mit einer Gesandtschaft wächst dein Einfluss jede Runde. Ab 50 ist ein Anschlussvertrag möglich, bei 100 schließt sich der Kleinstaat von selbst an. Alternativ kann er von einer angrenzenden Provinz aus besetzt werden.'),
+      h(
+        'div',
+        { class: 'actions' },
+        actionButton(`Gesandtschaft eröffnen (${MINOR_LEGATION_COST} Taler)`, minorLegationCheck(s, me, p.id), () => app.act(openMinorLegation(s, me, p.id), false)),
+        actionButton(`Entwicklungshilfe (${AID_COST} Taler, Einfluss +10)`, aidCheck(s, me, p.id), () => app.act(sendAid(s, me, p.id), false)),
+        actionButton(`Anschluss per Vertrag (${fmt(price)} Taler)`, acquireCheck(s, me, p.id), () => app.act(acquireProvince(s, me, p.id)), { primary: true }),
+      ),
     );
   } else if (!own) {
     const rel = Math.round(s.relations[me][owner]);
@@ -244,7 +235,7 @@ function orderSection(app: App, from: number): HTMLElement {
       h(
         'div',
         { class: 'form-row' },
-        h('label', null, raw(unitIcon(t, 16), 'ico'), ` ${UNITS[t].name}`),
+        h('label', null, raw(unitIcon(t, 16), 'ico'), ` ${unitName(n, t)}`),
         stepper(d.units[t], 0, avail[t], (v) => {
           d.units[t] = v;
           app.refresh();
@@ -281,4 +272,74 @@ function orderSection(app: App, from: number): HTMLElement {
     h('p', { class: 'muted small' }, 'Bewegungen und Schlachten werden am Rundenende ausgeführt.'),
   );
   return sec;
+}
+
+const JOB_ORDER: JobKind[] = ['ausbau', 'erkunden', 'bahn', 'depot', 'hafen', 'trockenlegen'];
+
+/** Kolonnen auf dem Feld und mögliche Aufträge für dieses Feld. */
+function civilianSection(app: App, tile: number): HTMLElement | null {
+  const s = app.state!;
+  const me = s.player;
+  const n = s.nations[me];
+  const here = civiliansAt(s, tile).filter((c) => c.owner === me);
+  const mine = civiliansOf(s, me);
+  // Für jede Arbeitsart die passendste Kolonne: frei vor beschäftigt, dann die nächste
+  const best = new Map<JobKind, { civ: Civilian; opt: JobOption }>();
+  for (const civ of mine) {
+    for (const opt of jobOptions(s, civ, tile)) {
+      const cur = best.get(opt.kind);
+      const score = (c: Civilian, o: JobOption) => (o.check.ok ? 0 : 1000) + (c.job ? 100 : 0) + hexDistance(s.width, c.tile, tile);
+      if (!cur || score(civ, opt) < score(cur.civ, cur.opt)) best.set(opt.kind, { civ, opt });
+    }
+  }
+  if (here.length === 0 && best.size === 0) return null;
+  const sec = section(h('span', null, raw(civIcon('pioniere', 18), 'ico'), ' Kolonnen'));
+  for (const c of here) {
+    sec.append(
+      h(
+        'div',
+        { class: 'civ-row' },
+        raw(civIcon(c.type, 20), 'ico'),
+        h('b', null, CIVILIANS[c.type].name),
+        h('span', { class: 'muted small' }, civStatus(s, c)),
+        c.job ? h('button', { class: 'btn small', onclick: () => { cancelJob(s, me, c.id); app.refresh(true); } }, 'Auftrag aufheben') : null,
+      ),
+    );
+  }
+  const kinds = JOB_ORDER.filter((k) => best.has(k));
+  if (kinds.length) {
+    sec.append(h('div', { class: 'small muted' }, 'Aufträge für dieses Feld:'));
+    const actions = h('div', { class: 'actions' });
+    for (const k of kinds) {
+      const { civ, opt } = best.get(k)!;
+      const dist = hexDistance(s.width, civ.tile, tile);
+      const who = `${CIVILIANS[civ.type].short}${civ.job ? ', noch beschäftigt' : ''}${dist > 0 ? `, ${dist} ${dist === 1 ? 'Feld' : 'Felder'} entfernt` : ''}`;
+      actions.append(
+        actionButton(
+          `${opt.label} (${who})`,
+          opt.check,
+          () => {
+            const run = () => app.act(orderJob(s, me, civ.id, tile, k), true);
+            if (civ.job) confirmDialog('Auftrag ersetzen?', `${CIVILIANS[civ.type].name} ist beschäftigt (${jobLabel(civ.job.kind)}). Den laufenden Auftrag ersetzen?`, 'Ersetzen', run);
+            else run();
+          },
+          { cost: opt.cost, nation: n, primary: !civ.job },
+        ),
+      );
+      if (opt.turns > 1) actions.append(h('div', { class: 'small muted' }, `Dauer: ${opt.turns} Runden${k === 'bahn' ? ' (Material wird je Abschnitt bezahlt)' : ''}`));
+    }
+    sec.append(actions);
+  }
+  return sec;
+}
+
+export function civStatus(s: GameState, c: Civilian): string {
+  if (!c.job) return c.status ?? 'bereit – wartet auf einen Auftrag';
+  const target = c.job.kind === 'bahn' ? c.job.path![c.job.path!.length - 1] ?? c.job.target : c.job.target;
+  const where = s.provinces[s.tiles[target].province]?.name ?? '';
+  let text = `${jobLabel(c.job.kind)} in ${where}`;
+  if (c.job.kind === 'bahn') text += ` (noch ${c.job.path!.length} ${c.job.path!.length === 1 ? 'Feld' : 'Felder'})`;
+  else if (c.job.paid) text += ` (noch ${c.job.left} Runde${c.job.left > 1 ? 'n' : ''})`;
+  if (c.status) text += ` – ${c.status}`;
+  return text;
 }

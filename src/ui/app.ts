@@ -1,10 +1,12 @@
-import { buildRail, railCheck, railCost } from '../engine/actions';
-import { GOODS, seasonName, TERRAINS, unitCount } from '../engine/data';
+import { costText } from '../engine/actions';
+import { civiliansOf, jobOptions, orderJob, railPlan } from '../engine/civilians';
+import { CIVILIANS, GOODS, seasonName, TERRAINS, unitCount } from '../engine/data';
+import { hexDistance } from '../engine/hex';
 import type { Result } from '../engine/diplomacy';
 import { endTurn } from '../engine/turn';
 import { ranking } from '../engine/score';
 import type { GameState, Units } from '../engine/types';
-import { tileOwner, tileYield, nationName, railNetwork, maxBuildPoints } from '../engine/world';
+import { tileOwner, tileYield, nationName, railNetwork } from '../engine/world';
 import { fmt, h, signed, clear, raw } from './dom';
 import { miscIcon } from './icons';
 import { closeAllModals, toast } from './modal';
@@ -78,7 +80,12 @@ export class App {
     this.renderer.attachMinimap(minimap);
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     this.renderer.animations = getSetting('animations', !reduceMotion);
-    this.renderer.railPreviewOk = (tile) => (this.state ? railCheck(this.state, this.state.player, tile).ok : false);
+    this.renderer.railPreviewOk = (tile) => {
+      const st = this.state;
+      if (!st || st.tiles[tile].rail) return false;
+      const plan = railPlan(st, st.player, tile);
+      return !!plan && plan.length > 0;
+    };
     this.bindKeys();
   }
 
@@ -162,15 +169,41 @@ export class App {
     const s = this.state;
     if (!s) return;
     if (this.renderer.railMode) {
-      const r = buildRail(s, s.player, tile);
-      if (r.ok) {
-        this.refresh(true);
-      } else {
-        toast(r.msg, 'error');
-      }
+      const r = this.orderRailTo(tile);
+      toast(r.msg, r.ok ? 'ok' : 'error');
+      if (r.ok) this.refresh(true);
       return;
     }
     this.select(tile);
+  }
+
+  /** Bahnbau-Modus: die passendste Pionierkolonne baut eine Strecke bis zum Feld. */
+  orderRailTo(tile: number): Result {
+    const s = this.state!;
+    const me = s.player;
+    const pioneers = civiliansOf(s, me)
+      .filter((c) => c.type === 'pioniere')
+      .sort((a, b) => (a.job ? 1 : 0) - (b.job ? 1 : 0) || hexDistance(s.width, a.tile, tile) - hexDistance(s.width, b.tile, tile));
+    if (pioneers.length === 0) return { ok: false, msg: 'Du hast keine Pionierkolonne. Stelle eine in der Industrieansicht auf.' };
+    const idle = pioneers.filter((c) => !c.job);
+    if (idle.length === 0) return { ok: false, msg: 'Alle Pionierkolonnen sind beschäftigt.' };
+    const opt = jobOptions(s, idle[0], tile).find((o) => o.kind === 'bahn');
+    if (!opt) return { ok: false, msg: tileOwner(s, tile) === me ? 'Hier liegt bereits eine Strecke.' : 'Bahnen können nur im eigenen Reich gebaut werden.' };
+    if (!opt.check.ok) return opt.check;
+    return orderJob(s, me, idle[0].id, tile, 'bahn');
+  }
+
+  /** Springt zur nächsten untätigen Kolonne (Taste N). */
+  nextIdleCivilian(): void {
+    const s = this.state!;
+    const idle = civiliansOf(s, s.player).filter((c) => !c.job);
+    if (idle.length === 0) {
+      toast('Alle Kolonnen sind beschäftigt.', 'info');
+      return;
+    }
+    const cur = idle.findIndex((c) => c.tile === this.selectedTile);
+    const next = idle[(cur + 1) % idle.length];
+    this.select(next.tile, true);
   }
 
   private onTileHover(tile: number, ev: PointerEvent | null): void {
@@ -199,16 +232,17 @@ export class App {
       tip.appendChild(h('div', null, line));
       const units = unitCount(p.garrison);
       if (units > 0) tip.appendChild(h('div', { class: 'muted' }, `Truppen: ${units}${p.fort ? ` · Festung ${p.fort}` : ''}`));
-      if (this.renderer.railMode && owner === s.player) {
-        const check = railCheck(s, s.player, tile);
-        const c = railCost(s, tile);
+      if (t.structure) tip.appendChild(h('div', null, t.structure === 'depot' ? 'Depot' : 'Hafen'));
+      const civs = s.civilians.filter((c) => c.tile === tile);
+      if (civs.length) tip.appendChild(h('div', { class: 'muted' }, `Kolonnen: ${civs.map((c) => CIVILIANS[c.type].short).join(', ')}`));
+      if (this.renderer.railMode && owner === s.player && !t.rail) {
+        const pioneer = civiliansOf(s, s.player).find((c) => c.type === 'pioniere');
+        const opt = pioneer ? jobOptions(s, pioneer, tile).find((o) => o.kind === 'bahn') : undefined;
         tip.appendChild(
           h(
             'div',
-            { class: check.ok ? 'ok' : 'bad' },
-            check.ok
-              ? `Bahnbau: ${c.goods.bauholz} Bauholz, ${c.goods.stahl} Stahl, ${c.money} Taler, ${c.points} BP`
-              : check.msg,
+            { class: opt && opt.check.ok ? 'ok' : 'bad' },
+            opt ? (opt.check.ok ? `${opt.label}: ${costText(opt.cost)}, ${opt.turns} Runde(n)` : opt.check.msg) : 'Keine Pionierkolonne verfügbar',
           ),
         );
       }
@@ -288,6 +322,10 @@ export class App {
         case 'B':
           this.setRailMode(!this.renderer.railMode);
           break;
+        case 'n':
+        case 'N':
+          this.nextIdleCivilian();
+          break;
         case 'h':
         case 'H':
           this.renderer.centerOn(this.player.capitalTile);
@@ -341,7 +379,16 @@ export class App {
         r ? h('small', { class: delta >= 0 ? 'pos' : 'neg' }, signed(delta)) : null,
       ),
       h('div', { class: 'stat', title: 'Prestige und Rang' }, raw(miscIcon('crown', 18), 'ico'), h('b', null, fmt(myPrestige)), h('small', null, `Platz ${place} von ${rank.filter((x) => s.nations[x.id].alive).length}`)),
-      h('div', { class: 'stat', title: 'Baupunkte für Bahnstrecken und Ausbauten in dieser Runde' }, h('b', null, `${n.buildPoints} / ${maxBuildPoints(n)}`), h('small', null, 'Baupunkte')),
+      (() => {
+        const civs = civiliansOf(s, n.id);
+        const idle = civs.filter((c) => !c.job).length;
+        return h(
+          'div',
+          { class: 'stat clickable', title: 'Kolonnen ohne Auftrag – klicken oder Taste N springt zur nächsten', onclick: () => this.nextIdleCivilian() },
+          h('b', null, `${idle} frei / ${civs.length}`),
+          h('small', null, 'Kolonnen'),
+        );
+      })(),
       h('div', { class: 'spacer' }),
       h('button', { class: 'btn', onclick: () => showHelp(), title: 'Spielanleitung (F1)' }, 'Hilfe'),
       h('button', { class: 'btn', onclick: () => showMenu(this), title: 'Speichern, Laden, Einstellungen' }, 'Menü'),
@@ -429,7 +476,7 @@ export class App {
       clear(this.banner);
       this.banner.append(
         h('b', null, 'Bahnbau: '),
-        `Klicke auf Felder, die an dein Schienennetz (${count} Felder) grenzen. Flachland: 1 Bauholz, 1 Stahl, 20 Taler, 1 BP – Wald/Hügel/Gebirge teurer. Rechtsklick oder Esc beendet.`,
+        `Klicke auf ein Feld deines Reiches: eine freie Pionierkolonne baut die Strecke vom Netz (${count} ${count === 1 ? 'Feld' : 'Felder'}) bis dorthin, ein Feld pro Runde. Für die Sammlung der Rohstoffe braucht es zusätzlich ein Depot. Rechtsklick oder Esc beendet.`,
       );
     } else {
       this.banner.className = 'map-banner hidden';
