@@ -1,6 +1,6 @@
 import { unitCount } from '../src/engine/data';
 import { newGame, serialize } from '../src/engine/game';
-import { gridAdjacency, gridDistance, isDiagonal } from '../src/engine/grid';
+import { adjacency } from '../src/engine/hex';
 import { attackKind, settleAttack } from '../src/engine/military';
 import { Rng } from '../src/engine/rng';
 import {
@@ -39,7 +39,7 @@ function battle(s: GameState, att: Units, def: Units, fort = 0, seed = 1): Tacti
 }
 
 function passableFrom(b: TacticalBattle, starts: number[], goal: number): boolean {
-  const adj = gridAdjacency(b.w, b.h);
+  const adj = adjacency(b.w, b.h);
   const seen = new Set(starts);
   const queue = [...starts];
   while (queue.length) {
@@ -82,7 +82,7 @@ describe('Taktische Schlachten – Schlachtfeld', () => {
     const b = createBattle(s, 0, { inf: 6, kav: 1, art: 1 }, p.id, 12, null, true);
     expect(b.landing).toBe(true);
     for (let c = 0; c < b.w; c++) expect(b.field[c]).toBe('wasser');
-    for (const u of sideUnits(b, 0)) expect(Math.floor(u.cell / b.w)).toBeLessThanOrEqual(2);
+    for (const u of sideUnits(b, 0)) expect(Math.floor(u.hex / b.w)).toBeLessThanOrEqual(2);
     expect(passableFrom(b, b.deploy[0], b.town)).toBe(true);
   });
 
@@ -107,57 +107,13 @@ describe('Taktische Schlachten – Schlachtfeld', () => {
   });
 });
 
-describe('Taktische Schlachten – Reihen und Bewegung', () => {
-  it('kennt acht Richtungen; schräge Wege sind länger', () => {
-    const W = 15;
-    const at = (c: number, r: number) => r * W + c;
-    expect(gridAdjacency(W, 11)[at(5, 5)].length).toBe(8);
-    expect(gridAdjacency(W, 11)[0].length).toBe(3);
-    expect(gridDistance(W, at(5, 5), at(6, 6))).toBe(1);
-    expect(gridDistance(W, at(5, 5), at(7, 6))).toBe(2);
-    expect(gridDistance(W, at(5, 5), at(7, 7))).toBe(3);
-    expect(gridDistance(W, at(5, 5), at(9, 5))).toBe(4);
-  });
-
-  it('Flüsse lassen sich nur über Brücken und Furten queren', () => {
-    let rivers = 0;
-    for (const seed of [3, 11, 29, 77]) {
-      const s = game(seed);
-      for (const p of s.provinces.slice(0, 40)) {
-        p.garrison = { inf: 1, kav: 0, art: 0 };
-        const b = createBattle(s, 0, { inf: 2, kav: 0, art: 0 }, p.id, seed * 31 + p.id, null);
-        if (!b.field.includes('bruecke')) continue;
-        rivers++;
-        b.field = b.field.map((t) => (t === 'bruecke' || t === 'furt' ? 'fluss' : t));
-        expect(passableFrom(b, b.deploy[0], b.town)).toBe(false);
-      }
-    }
-    expect(rivers).toBeGreaterThan(5);
-  });
-
-  it('schräge Schritte kosten anderthalb Bewegungspunkte', () => {
-    const s = game();
-    const b = battle(s, { inf: 1, kav: 0, art: 0 }, { inf: 1, kav: 0, art: 0 });
-    b.field = b.field.map(() => 'offen');
-    const u = sideUnits(b, 0)[0];
-    u.cell = 5 * b.w + 2;
-    sideUnits(b, 1)[0].cell = 5 * b.w + 13;
-    for (const [x, r] of reachable(b, u)) {
-      if (gridAdjacency(b.w, b.h)[u.cell].includes(x)) expect(r.cost).toBe(isDiagonal(b.w, u.cell, x) ? 1.5 : 1);
-      expect(r.cost).toBeLessThanOrEqual(3);
-    }
-    expect(reachable(b, u).has(8 * b.w + 5)).toBe(false);
-    expect(reachable(b, u).has(7 * b.w + 4)).toBe(true);
-  });
-});
-
 describe('Taktische Schlachten – Regeln', () => {
   it('Bewegung endet nicht auf besetzten oder unpassierbaren Feldern', () => {
     const s = game();
     const b = battle(s, { inf: 6, kav: 2, art: 1 }, { inf: 3, kav: 0, art: 0 });
     for (const u of sideUnits(b, 0)) {
       for (const x of reachable(b, u).keys()) {
-        expect(b.units.some((o) => o.cell === x)).toBe(false);
+        expect(b.units.some((o) => o.hex === x)).toBe(false);
         expect(FIELD[b.field[x]].cost).not.toBe(Infinity);
       }
     }
@@ -179,9 +135,9 @@ describe('Taktische Schlachten – Regeln', () => {
     const art = sideUnits(b, 0).find((u) => u.type === 'art')!;
     const enemy = sideUnits(b, 1)[0];
     const W = b.w;
-    const row = Math.floor(art.cell / W);
-    enemy.cell = row * W + (art.cell % W) + 3;
-    b.field[enemy.cell] = 'offen';
+    const row = Math.floor(art.hex / W);
+    enemy.hex = row * W + (art.hex % W) + 3;
+    b.field[enemy.hex] = 'offen';
     const before = enemy.hp;
     expect(attackUnit(b, art.id, enemy.id)).toBe(true);
     const ev = b.events.find((e) => e.kind === 'attack');

@@ -2,7 +2,7 @@ import { setTradeOrder, togglePreferred } from '../../engine/actions';
 import { GOODS, GOOD_IDS } from '../../engine/data';
 import type { GoodId } from '../../engine/types';
 import { rationNeed, tradeCapacity } from '../../engine/economy';
-import { buyPrice, sellPrice, tradePrice, tradeTreatyCount } from '../../engine/world';
+import { buyPrice, sellPrice, tradePrice, tradeTreatyCount, worldMarketQuota } from '../../engine/world';
 import type { App } from '../app';
 import { fmt, fmt1, h, signed } from '../dom';
 import { flag, goodChip, goodName, note, section, sparkline, stepper } from './common';
@@ -14,6 +14,7 @@ export function renderTrade(app: App): HTMLElement {
   const root = h('div', { class: 'panel' });
   const treaties = tradeTreatyCount(s, me);
   const cap = tradeCapacity(s, me);
+  const quota = worldMarketQuota(s);
   let ordered = 0;
   for (const g of GOOD_IDS) ordered += (n.sell[g] ?? 0) + (n.buy[g] ?? 0);
   const r = n.report;
@@ -25,7 +26,7 @@ export function renderTrade(app: App): HTMLElement {
       h(
         'p',
         { class: 'muted' },
-        `Aufträge gelten jede Runde, bis du sie änderst. Zuerst handeln Kleinstaaten, in denen du eine Gesandtschaft hast: Sie kaufen Fertigwaren für 105 % und verkaufen ihre Rohstoffe für 95 % des Handelspreises – das stärkt deinen Einfluss. Danach wird mit anderen Großmächten gehandelt (Embargos ausgenommen, Handelspartner bevorzugt). Was übrig bleibt, verkauft der Weltmarkt für ${85 + Math.min(3, treaties) * 2} % bzw. liefert für 115 % des Preises.`,
+        `Aufträge gelten jede Runde, bis du sie änderst. Zuerst handeln Kleinstaaten, in denen du eine Gesandtschaft hast: Sie kaufen Fertigwaren für 105 % und verkaufen ihre Rohstoffe für 95 % des Handelspreises – das stärkt deinen Einfluss. Danach wird mit anderen Großmächten gehandelt (Embargos ausgenommen, Handelspartner bevorzugt). Was übrig bleibt, verkauft der Weltmarkt für ${85 + Math.min(3, treaties) * 2} % bzw. liefert für 115 % des Preises${Number.isFinite(quota) ? ` – aber höchstens ${quota} Einheiten je Ware und Runde. Für größere Mengen brauchst du Partner; Unverkauftes bleibt im Lager` : ''}.`,
       ),
       h(
         'div',
@@ -57,7 +58,7 @@ export function renderTrade(app: App): HTMLElement {
     const buyAmt = n.buy[g] ?? 0;
     const side: 'none' | 'buy' | 'sell' = sellAmt > 0 ? 'sell' : buyAmt > 0 ? 'buy' : 'none';
     const amount = side === 'sell' ? sellAmt : side === 'buy' ? buyAmt : 0;
-    if (side === 'sell') expectIn += Math.min(amount, n.stock[g]) * sellPrice(s, me, g);
+    if (side === 'sell') expectIn += Math.min(amount, n.stock[g], quota) * sellPrice(s, me, g);
     if (side === 'buy') expectOut += amount * tradePrice(s, g);
     const sideSelect = h(
       'select',
@@ -87,7 +88,7 @@ export function renderTrade(app: App): HTMLElement {
           });
     const sum =
       side === 'sell'
-        ? h('span', { class: 'pos' }, `+${fmt(Math.min(amount, n.stock[g]) * sellPrice(s, me, g))}`)
+        ? h('span', { class: 'pos' }, `+${fmt(Math.min(amount, n.stock[g], quota) * sellPrice(s, me, g))}`)
         : side === 'buy'
           ? h('span', { class: 'neg' }, `−${fmt(amount * tradePrice(s, g))}`)
           : h('span', { class: 'muted' }, '');

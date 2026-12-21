@@ -41,6 +41,7 @@ import {
   tradePrice,
   transportCapacity,
   tradeTreatyCount,
+  worldMarketQuota,
 } from './world';
 
 export function emptyReport(): TurnReport {
@@ -465,6 +466,7 @@ export function runTrade(s: GameState, rng: Rng, flows: Record<GoodId, number>):
   runMinorTrade(s, sells, buys);
 
   const relationGain = new Map<string, number>();
+  const quota = worldMarketQuota(s);
   for (const g of GOOD_IDS) {
     const price = tradePrice(s, g);
     const buyers = rng.shuffle(alive.filter((n) => (buys.get(n.id)![g] ?? 0) > 0));
@@ -503,7 +505,7 @@ export function runTrade(s: GameState, rng: Rng, flows: Record<GoodId, number>):
       // Rest vom Weltmarkt
       if (want > 0) {
         const unit = buyPrice(s, g);
-        const take = Math.min(want, Math.floor(buyer.treasury / unit));
+        const take = Math.min(want, quota, Math.floor(buyer.treasury / unit));
         if (take > 0) {
           buyer.stock[g] += take;
           buyer.treasury -= take * unit;
@@ -514,11 +516,11 @@ export function runTrade(s: GameState, rng: Rng, flows: Record<GoodId, number>):
       }
     }
   }
-  // Unverkaufte Angebote gehen an den Weltmarkt
+  // Unverkaufte Angebote gehen an den Weltmarkt; was er nicht aufnimmt, bleibt im Lager
   for (const seller of alive) {
     const sell = sells.get(seller.id)!;
     for (const g of GOOD_IDS) {
-      const left = Math.min(sell[g] ?? 0, seller.stock[g]);
+      const left = Math.min(sell[g] ?? 0, seller.stock[g], quota);
       if (left <= 0) continue;
       const unit = sellPrice(s, seller.id, g);
       seller.stock[g] -= left;

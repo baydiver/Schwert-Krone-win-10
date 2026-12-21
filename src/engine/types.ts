@@ -321,6 +321,11 @@ export interface GameSettings {
   maxTurns: number;
   /** Sieg per Kongress-Abstimmung (Standard: an) */
   congress?: boolean;
+  /**
+   * Aufnahmefähigkeit des Weltmarkts. Begrenzt: je Nation und Ware nur wenige Einheiten pro
+   * Runde, der Rest braucht Handelspartner. Fehlt die Angabe (ältere Spielstände): frei.
+   */
+  market?: 'begrenzt' | 'frei';
   /** Startszenario (Standard: 1850 – Aufbruch) */
   scenario?: ScenarioId;
 }
@@ -336,6 +341,8 @@ export interface CongressResult {
   total: number;
   needed: number;
   winner: number | null;
+  /** Schlusskongress am Ende der Epoche: einfache Mehrheit genügt */
+  final?: boolean;
   ballots: Array<{ voter: string; nation: number; votes: number; for: number; split?: Record<number, number> }>;
 }
 

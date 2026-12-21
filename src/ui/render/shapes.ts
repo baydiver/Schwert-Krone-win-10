@@ -1,10 +1,11 @@
 /**
- * Natürliche Umrisse für die Strategiekarte.
+ * Umrisse der Felder, Provinzen und Reiche für die Strategiekarte, in zwei Darstellungen:
  *
- * Die Spiellogik kennt nur Felder und ihre Nachbarn. Für die Darstellung werden die Ecken
- * verschoben, Provinz- und Küstenlinien geglättet und alle Kanten leicht geschwungen,
- * sodass Ländereien mit gewachsenen Grenzen entstehen statt eines Rasters. Benachbarte
- * Felder teilen sich dieselbe Linie, es gibt also weder Lücken noch Überlappungen.
+ * - Raster: jedes Feld ist ein regelmäßiges Sechseck.
+ * - Natürlich: Ecken verschoben, Provinz- und Küstenlinien geglättet, Kanten geschwungen,
+ *   sodass Ländereien mit gewachsenen Grenzen entstehen.
+ *
+ * Benachbarte Felder teilen sich dieselbe Linie, es gibt also weder Lücken noch Überlappungen.
  */
 import { SQRT3 } from '../../engine/hex';
 import type { GameState } from '../../engine/types';
@@ -31,7 +32,7 @@ export class MapShapes {
   private readonly points = new Map<number, Pt>();
   private readonly edges = new Map<string, Pt[]>();
 
-  constructor(s: GameState, size: number) {
+  constructor(s: GameState, size: number, private readonly grid = false) {
     this.w = s.width;
     this.h = s.height;
     this.size = size;
@@ -86,6 +87,10 @@ export class MapShapes {
         }
       }
     }
+    if (this.grid) {
+      for (const [key, p] of raw) this.points.set(key, p);
+      return;
+    }
     // Zickzack entlang der Grenzen glätten; Dreiländerecken bleiben stehen
     let pos = raw;
     for (const weight of [0.5, 0.4]) {
@@ -117,7 +122,7 @@ export class MapShapes {
     if (!pts) {
       let cur: Pt[] = [this.points.get(lo)!, this.points.get(hi)!];
       let amp = 0.2;
-      for (let level = 0; level < 3; level++) {
+      for (let level = 0; level < (this.grid ? 0 : 3); level++) {
         const next: Pt[] = [cur[0]];
         for (let k = 0; k < cur.length - 1; k++) {
           const [x0, y0] = cur[k];
@@ -213,14 +218,11 @@ export class MapShapes {
   }
 }
 
-const cache = new WeakMap<object, MapShapes>();
+const cache = new WeakMap<object, { grid?: MapShapes; natural?: MapShapes }>();
 
 /** Umrisse zur Karte eines Spielstands (einmal berechnet; Provinzen ändern ihre Felder nicht) */
-export function mapShapes(s: GameState, size: number): MapShapes {
-  let m = cache.get(s.tiles);
-  if (!m) {
-    m = new MapShapes(s, size);
-    cache.set(s.tiles, m);
-  }
-  return m;
+export function mapShapes(s: GameState, size: number, grid: boolean): MapShapes {
+  let entry = cache.get(s.tiles);
+  if (!entry) cache.set(s.tiles, (entry = {}));
+  return grid ? (entry.grid ??= new MapShapes(s, size, true)) : (entry.natural ??= new MapShapes(s, size));
 }

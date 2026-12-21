@@ -28,6 +28,7 @@ export function renderStartScreen(root: HTMLElement, cb: StartCallbacks): void {
     difficulty: saved.difficulty ?? 1,
     maxTurns: saved.maxTurns ?? 100,
     congress: saved.congress ?? true,
+    market: saved.market ?? 'begrenzt',
     scenario: saved.scenario ?? 'aufbruch',
   };
 
@@ -194,6 +195,15 @@ export function renderStartScreen(root: HTMLElement, cb: StartCallbacks): void {
       ] as Array<[number, string]>,
       () => (settings.congress === false ? 0 : 1),
       (v) => (settings.congress = v === 1),
+    ),
+    choice(
+      'Weltmarkt',
+      [
+        ['begrenzt', 'Begrenzt (Partner sind wichtig)'],
+        ['frei', 'Frei'],
+      ] as Array<['begrenzt' | 'frei', string]>,
+      () => settings.market ?? 'begrenzt',
+      (v) => (settings.market = v),
     ),
     h(
       'div',

@@ -1,7 +1,8 @@
 /**
  * Kongress der Nationen: ab 1860 alle zehn Jahre eine Abstimmung über die führende Macht.
  * Großmächte stimmen mit ihren Provinzen, Kleinstaaten für die einflussreichste Macht.
- * Wer zwei Drittel aller Stimmen auf sich vereint, gewinnt das Spiel.
+ * Wer zwei Drittel aller Stimmen auf sich vereint, gewinnt das Spiel. Bleibt die Entscheidung
+ * aus, bestimmt am Ende der Epoche ein Schlusskongress mit einfacher Mehrheit die Siegerin.
  */
 import { seasonName } from './data';
 import { addLog } from './log';
@@ -18,11 +19,12 @@ export function congressEnabled(s: GameState): boolean {
   return s.settings.congress !== false;
 }
 
-/** Runde des nächsten Kongresses (nach dem Rundenwechsel), oder null. */
+/** Runde des nächsten Kongresses (der letzte tagt am Ende der Epoche), oder null. */
 export function nextCongressTurn(s: GameState): number | null {
   if (!congressEnabled(s)) return null;
   const next = Math.max(CONGRESS_INTERVAL, Math.ceil((s.turn + 1) / CONGRESS_INTERVAL) * CONGRESS_INTERVAL);
-  return next < s.settings.maxTurns ? next : null;
+  if (s.turn >= s.settings.maxTurns) return null;
+  return Math.min(next, s.settings.maxTurns);
 }
 
 /** Die beiden Mächte mit dem höchsten Prestige. */
@@ -135,5 +137,22 @@ export function maybeHoldCongress(s: GameState): void {
       reason: `Der Kongress der Nationen hat ${w.title} mit ${r.votes[r.winner]} von ${r.total} Stimmen zur führenden Macht der Welt gewählt.`,
     };
   }
+  s.playerVote = undefined;
+}
+
+/** Schlusskongress am Ende der Epoche: Die meisten Stimmen entscheiden, bei Gleichstand das Prestige. */
+export function holdFinalCongress(s: GameState): void {
+  const r = tallyCongress(s);
+  // Kandidatinnen sind nach Prestige geordnet, bei Gleichstand bleibt also die erste vorn
+  const winner = r.candidates.reduce((best, c) => (r.votes[c] > r.votes[best] ? c : best), r.candidates[0]);
+  s.congress = { ...r, winner, final: true };
+  const w = s.nations[winner];
+  const tally = r.candidates.map((c) => `${s.nations[c].name} ${r.votes[c]}`).join(', ');
+  addLog(s, 'diplo', `Schlusskongress (${seasonName(s.turn)}): ${tally}, Enthaltungen ${r.abstain}. ${w.title} führt die Welt ins neue Zeitalter.`, []);
+  s.gameOver = {
+    winner,
+    playerWon: winner === s.player,
+    reason: `Die Epoche endet im ${seasonName(s.turn)}. Der Schlusskongress wählt ${w.title} mit ${r.votes[winner]} von ${r.total} Stimmen zur führenden Macht der Welt.`,
+  };
   s.playerVote = undefined;
 }

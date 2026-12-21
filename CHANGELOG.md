@@ -6,15 +6,14 @@ und übernimmt den passenden Abschnitt als Beschreibung.
 
 ## 1.1.0 – 2026-12-21
 
-Keine Sechsecke mehr: Karte und Schlachtfeld sind neu gezeichnet.
-
-- Weltkarte mit geschwungenen Küsten, Reichs- und Provinzgrenzen statt Sechseckraster
-- Die Provinz unter dem Mauszeiger tritt als Ganzes hervor; Truppen ziehen wie bisher von
-  Provinz zu Provinz. Einzelne Ländereien erscheinen nur in der gewählten Provinz
-- Schlachtfeld mit geraden Reihen und Bewegung in acht Richtungen; schräge Schritte kosten
-  anderthalb Bewegungspunkte
-- Flüsse auf dem Schlachtfeld sind geschlossen und nur über Brücken und Furten zu queren
-- Minikarte mit denselben Umrissen; lange Auftragstexte werden nicht mehr abgeschnitten
+- Begrenzter Weltmarkt: Er nimmt und liefert höchstens vier Einheiten je Ware, Nation und Runde.
+  Wer mehr absetzen will, braucht Kleinstaaten und Großmächte als Partner. Beim Spielstart
+  lässt sich auch der freie Weltmarkt wählen; ältere Spielstände behalten ihn
+- Schlusskongress: Am Ende der Epoche entscheiden die meisten Stimmen über den Sieg
+  (ohne Kongress weiterhin das Prestige)
+- Karte wahlweise mit Sechseckraster oder mit geschwungenen Küsten und Grenzen (Knopf „Raster“)
+- Die Provinz unter dem Mauszeiger tritt als Ganzes hervor
+- Minikarte mit sauberen Umrissen; lange Auftragstexte werden nicht mehr abgeschnitten
 - Spielstände aus 1.0.0 lassen sich weiter laden
 
 ## 1.0.0 – 2026-12-21

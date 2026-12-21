@@ -80,6 +80,7 @@ export class MapRenderer {
   /** Flotte, für die gerade ein Kurs gewählt wird */
   fleetMode: number | null = null;
   showLabels = true;
+  private gridOn = true;
   private animationsOn = true;
   private terrainLayer: HTMLCanvasElement | null = null;
   private overlayLayer: HTMLCanvasElement | null = null;
@@ -123,6 +124,18 @@ export class MapRenderer {
     this.animationsOn = on;
     if (on) this.ensureLoop();
     else this.invalidate();
+  }
+
+  /** Sechseckraster (true) oder geschwungene Ländereien (false) */
+  get grid(): boolean {
+    return this.gridOn;
+  }
+
+  set grid(on: boolean) {
+    if (on === this.gridOn) return;
+    this.gridOn = on;
+    this.terrainSig = '';
+    this.invalidate(true);
   }
 
   private now(): number {
@@ -491,7 +504,7 @@ export class MapRenderer {
   }
 
   private shapes(s: GameState): MapShapes {
-    return mapShapes(s, CELL);
+    return mapShapes(s, CELL, this.gridOn);
   }
 
   private newLayer(existing: HTMLCanvasElement | null, scale: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -668,6 +681,13 @@ export class MapRenderer {
       if (t.crop === 'obst') drawOrchard(ctx, i, cx, cy, season);
       else if (t.crop === 'baumwolle') drawCottonField(ctx, i, cx, cy, season);
       else drawTerrainDetail(ctx, i, t.terrain, cx, cy, season);
+    }
+
+    if (this.gridOn) {
+      // Feines Raster zur Orientierung
+      ctx.strokeStyle = 'rgba(40,30,15,0.13)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke(shapes.lines(landTiles, (a, b) => b > a && !isWater(b)));
     }
 
     this.terrainLayer = layer;

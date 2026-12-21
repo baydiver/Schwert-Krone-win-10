@@ -396,6 +396,13 @@ export function sellPrice(s: GameState, nation: number, g: GoodId): number {
 }
 
 /** Preis beim Einkauf vom Weltmarkt (wenn keine Nation liefert) */
+/** So viele Einheiten je Ware, Nation und Runde nimmt bzw. liefert der begrenzte Weltmarkt. */
+export const WORLD_MARKET_QUOTA = 4;
+
+export function worldMarketQuota(s: GameState): number {
+  return s.settings.market === 'begrenzt' ? WORLD_MARKET_QUOTA : Infinity;
+}
+
 export function buyPrice(s: GameState, g: GoodId): number {
   return Math.max(1, Math.round(s.market.price[g] * 1.15));
 }

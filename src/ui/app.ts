@@ -80,6 +80,7 @@ export class App {
     });
     this.renderer.mode = getSetting<MapMode>('mapMode', 'gelaende');
     this.renderer.showLabels = getSetting('labels', true);
+    this.renderer.grid = getSetting('grid', true);
     this.renderer.attachMinimap(minimap);
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     this.renderer.animations = getSetting('animations', !reduceMotion);
@@ -551,6 +552,19 @@ export class App {
           },
         },
         'Namen',
+      ),
+      h(
+        'button',
+        {
+          class: `btn small ${r.grid ? 'active' : ''}`,
+          title: 'Sechseckraster oder geschwungene Grenzen',
+          onclick: () => {
+            r.grid = !r.grid;
+            setSetting('grid', r.grid);
+            this.renderTools();
+          },
+        },
+        'Raster',
       ),
       h(
         'button',

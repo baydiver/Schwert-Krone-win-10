@@ -62,7 +62,9 @@ export function renderOverview(app: App): HTMLElement {
         h('li', null, h('b', null, 'Vorherrschaft: '), `Kontrolliere mindestens die Hälfte aller Provinzen (${Math.ceil(totalProv / 2)} von ${totalProv}).`),
         h('li', null, h('b', null, 'Eroberung: '), 'Erobere die Hauptstädte aller Rivalen. Eine Nation kapituliert, sobald ihre Hauptstadt fällt.'),
         congressEnabled(s) ? h('li', null, h('b', null, 'Kongress: '), 'Eine Zweidrittelmehrheit im Kongress der Nationen (ab 1860 alle zehn Jahre).') : null,
-        h('li', null, h('b', null, 'Prestige: '), `Wer zum Ende der Epoche (${seasonName(s.settings.maxTurns)}) das höchste Prestige hat, gewinnt.`),
+        congressEnabled(s)
+          ? h('li', null, h('b', null, 'Schlusskongress: '), `Zum Ende der Epoche (${seasonName(s.settings.maxTurns)}) stimmt der Kongress ein letztes Mal ab. Dann genügen die meisten Stimmen. Zur Wahl stehen die beiden Mächte mit dem höchsten Prestige.`)
+          : h('li', null, h('b', null, 'Prestige: '), `Wer zum Ende der Epoche (${seasonName(s.settings.maxTurns)}) das höchste Prestige hat, gewinnt.`),
         h('li', null, h('b', null, 'Niederlage: '), 'Fällt deine Hauptstadt, ist das Spiel verloren.'),
       ),
       h('p', { class: 'muted small' }, 'Prestige entsteht durch Provinzen, Industrie, Erfindungen, Arbeiterschaft, Bahnstrecken, Ausbauten, Heer, Flotte, Siege und Staatsschatz.'),
@@ -75,6 +77,7 @@ export function renderOverview(app: App): HTMLElement {
       row('Karte', `${s.settings.size} (${s.width}×${s.height}), Startwert ${s.settings.seed}`),
       row('Szenario', scenarioOf(s).name),
       row('Schwierigkeit', DIFFICULTY_NAMES[s.settings.difficulty]),
+      row('Weltmarkt', s.settings.market === 'begrenzt' ? 'begrenzt' : 'frei'),
       row('Dauer', `${s.settings.maxTurns} Runden (bis ${endYear})`),
     ),
   );
@@ -92,16 +95,17 @@ export function congressSection(app: App): HTMLElement {
   }
   const next = nextCongressTurn(s);
   const t = tallyCongress(s);
+  const final = next === s.settings.maxTurns;
   sec.append(
-    row('Nächste Sitzung', next !== null ? `${seasonName(next)} (in ${next - s.turn} ${next - s.turn === 1 ? 'Runde' : 'Runden'})` : 'keine mehr in dieser Epoche'),
+    row(final ? 'Schlusskongress' : 'Nächste Sitzung', next !== null ? `${seasonName(next)} (in ${next - s.turn} ${next - s.turn === 1 ? 'Runde' : 'Runden'})` : 'keine mehr in dieser Epoche'),
     row('Kandidaten', h('span', null, ...t.candidates.map((c, i) => h('span', null, i ? ' · ' : '', flag(s.nations[c].color, 12), ` ${s.nations[c].name}`)))),
   );
   // Prognose als Balken
   const bar = h('div', { class: 'vote-bar' });
   for (const c of t.candidates) bar.append(h('span', { style: `width:${(t.votes[c] / t.total) * 100}%;background:${s.nations[c].color}`, title: `${s.nations[c].name}: ${t.votes[c]}` }));
-  bar.append(h('i', { style: `left:${(t.needed / t.total) * 100}%` }));
+  if (!final) bar.append(h('i', { style: `left:${(t.needed / t.total) * 100}%` }));
   sec.append(
-    h('div', { class: 'vote-legend small' }, ...t.candidates.map((c) => h('span', null, flag(s.nations[c].color, 10), ` ${t.votes[c]}`)), h('span', { class: 'muted' }, ` · Enthaltung ${t.abstain} · nötig ${t.needed} von ${t.total}`)),
+    h('div', { class: 'vote-legend small' }, ...t.candidates.map((c) => h('span', null, flag(s.nations[c].color, 10), ` ${t.votes[c]}`)), h('span', { class: 'muted' }, ` · Enthaltung ${t.abstain} · ${final ? `die meisten von ${t.total} Stimmen entscheiden` : `nötig ${t.needed} von ${t.total}`}`)),
     bar,
     h('p', { class: 'muted small' }, 'Prognose, wenn heute abgestimmt würde. Großmächte: eine Stimme je Provinz (Hauptstadt dreifach); Kleinstaaten folgen dem größten Einfluss.'),
   );
@@ -128,7 +132,7 @@ export function congressSection(app: App): HTMLElement {
     const c = s.congress;
     sec.append(
       h('h4', { class: 'sub' }, `Letzte Sitzung (${seasonName(c.turn)})`),
-      h('div', { class: 'small' }, c.candidates.map((x) => `${s.nations[x].name} ${c.votes[x]}`).join(' · '), ` · Enthaltung ${c.abstain} · nötig ${c.needed}`),
+      h('div', { class: 'small' }, c.candidates.map((x) => `${s.nations[x].name} ${c.votes[x]}`).join(' · '), ` · Enthaltung ${c.abstain}${c.final ? '' : ` · nötig ${c.needed}`}`),
     );
   }
   return sec;

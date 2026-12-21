@@ -1,7 +1,7 @@
 /**
  * Feldgeometrie der Strategiekarte: versetzte Reihen ("odd-r"), jedes Feld hat bis zu sechs
- * gleich weit entfernte Nachbarn. Das ist nur die Rechengrundlage; gezeichnet werden
- * geschwungene Ländereien (siehe ui/render/shapes.ts).
+ * gleich weit entfernte Nachbarn (Sechsecke). Die Strategiekarte kann sie als Raster oder als
+ * geschwungene Ländereien zeichnen (siehe ui/render/shapes.ts).
  */
 export const SQRT3 = Math.sqrt(3);
 
@@ -75,4 +75,14 @@ export function pixelToTile(px: number, py: number, size: number): [number, numb
   const row = rz;
   const col = rx + (rz - (rz & 1)) / 2;
   return [col, row];
+}
+
+/** Eckpunkte eines Sechsecks (pointy-top) um einen Mittelpunkt. */
+export function hexCorners(cx: number, cy: number, size: number): Array<[number, number]> {
+  const pts: Array<[number, number]> = [];
+  for (let i = 0; i < 6; i++) {
+    const angle = (Math.PI / 180) * (60 * i - 30);
+    pts.push([cx + size * Math.cos(angle), cy + size * Math.sin(angle)]);
+  }
+  return pts;
 }
