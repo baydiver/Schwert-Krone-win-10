@@ -170,7 +170,7 @@ export function showHelp(): void {
     { class: 'help' },
     sec(
       'Ziel des Spiels',
-      'Du lenkst eine Großmacht im Zeitalter der Industrialisierung (ab 1850). Jede Runde ist ein halbes Jahr. Gewinne durch Vorherrschaft (die Hälfte aller Provinzen), durch Eroberung aller rivalisierenden Hauptstädte, durch eine Zweidrittelmehrheit im Kongress der Nationen (ab 1860 alle zehn Jahre, abschaltbar) oder durch das höchste Prestige am Ende der Epoche.',
+      'Du lenkst eine Großmacht im Zeitalter der Industrialisierung – ab 1850 oder in einem späteren Szenario (1865, 1880), in dem die Welt schon vorentwickelt ist. Jede Runde ist ein halbes Jahr. Gewinne durch Vorherrschaft (die Hälfte aller Provinzen), durch Eroberung aller rivalisierenden Hauptstädte, durch eine Zweidrittelmehrheit im Kongress der Nationen (ab 1860 alle zehn Jahre, abschaltbar) oder durch das höchste Prestige am Ende der Epoche.',
     ),
     sec(
       'Rohstoffe und Bodenschätze',

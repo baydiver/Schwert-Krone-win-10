@@ -1,8 +1,9 @@
 import { DIFFICULTY_NAMES, MAP_SIZES, NATION_TEMPLATES, TERRAINS } from '../engine/data';
 import { newGame } from '../engine/game';
+import { SCENARIO_IDS, SCENARIOS } from '../engine/scenario';
 import { generateWorld } from '../engine/mapgen';
 import { hashSeed } from '../engine/rng';
-import type { GameSettings, GameState } from '../engine/types';
+import type { GameSettings, GameState, ScenarioId } from '../engine/types';
 import { h, clear } from './dom';
 import { showHelp } from './menu';
 import { toast } from './modal';
@@ -27,9 +28,11 @@ export function renderStartScreen(root: HTMLElement, cb: StartCallbacks): void {
     difficulty: saved.difficulty ?? 1,
     maxTurns: saved.maxTurns ?? 100,
     congress: saved.congress ?? true,
+    scenario: saved.scenario ?? 'aufbruch',
   };
 
   const preview = h('canvas', { class: 'preview', width: 460, height: 320 }) as HTMLCanvasElement;
+  const scenarioNote = h('p', { class: 'muted small scenario-note' }, SCENARIOS[settings.scenario ?? 'aufbruch'].description);
   const form = h('div', { class: 'start-form' });
   const nationGrid = h('div', { class: 'nation-grid' });
   const seedInput = h('input', { type: 'text', class: 'input', value: String(settings.seed), 'aria-label': 'Startwert' }) as HTMLInputElement;
@@ -140,7 +143,7 @@ export function renderStartScreen(root: HTMLElement, cb: StartCallbacks): void {
     nationGrid,
     choice(
       'Großmächte',
-      [3, 4, 5, 6].map((v) => [v, String(v)] as [number, string]),
+      [3, 4, 5, 6, 7].map((v) => [v, String(v)] as [number, string]),
       () => settings.nations,
       (v) => {
         settings.nations = v;
@@ -173,6 +176,16 @@ export function renderStartScreen(root: HTMLElement, cb: StartCallbacks): void {
       () => settings.maxTurns,
       (v) => (settings.maxTurns = v),
     ),
+    choice(
+      'Szenario',
+      SCENARIO_IDS.map((id) => [id, SCENARIOS[id].name] as [ScenarioId, string]),
+      () => settings.scenario ?? 'aufbruch',
+      (v) => {
+        settings.scenario = v;
+        scenarioNote.textContent = SCENARIOS[v].description + (SCENARIOS[v].startTurn ? ' Die Welt wird beim Start einige Sekunden lang vorentwickelt.' : '');
+      },
+    ),
+    scenarioNote,
     choice(
       'Kongress der Nationen',
       [
@@ -214,8 +227,16 @@ export function renderStartScreen(root: HTMLElement, cb: StartCallbacks): void {
 
   const start = () => {
     setSetting('lastSettings', { ...settings, seed: undefined });
-    const s = newGame({ ...settings });
-    cb.onStart(s);
+    document.body.classList.add('busy');
+    // Kurz warten, damit die Ladeanzeige erscheint (spätere Szenarien entwickeln die Welt vor)
+    setTimeout(() => {
+      try {
+        const s = newGame({ ...settings });
+        cb.onStart(s);
+      } finally {
+        document.body.classList.remove('busy');
+      }
+    }, 30);
   };
 
   const continueBtn = (() => {

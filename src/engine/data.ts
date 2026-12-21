@@ -391,6 +391,7 @@ export const NATION_TEMPLATES: NationTemplate[] = [
   { name: 'Estravia', title: 'Fürstentum Estravia', color: '#d08a1e', capitalName: 'Estrabel' },
   { name: 'Morvanien', title: 'Kaiserreich Morvanien', color: '#7a3d94', capitalName: 'Morvanburg' },
   { name: 'Halvarden', title: 'Bund von Halvarden', color: '#21857f', capitalName: 'Halvarsund' },
+  { name: 'Valdrien', title: 'Herzogtum Valdrien', color: '#b8407a', capitalName: 'Valdenburg' },
 ];
 
 export const NEUTRAL_COLOR = '#9a9284';

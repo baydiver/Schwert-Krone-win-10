@@ -1,6 +1,7 @@
 import { BUILDING_IDS, DIFFICULTY_NAMES, seasonName, START_YEAR } from '../../engine/data';
 import { ranking } from '../../engine/score';
 import { congressEnabled, nextCongressTurn, tallyCongress } from '../../engine/congress';
+import { scenarioOf } from '../../engine/scenario';
 import { militaryStrength } from '../../engine/world';
 import type { App } from '../app';
 import { fmt, h, raw } from '../dom';
@@ -72,6 +73,7 @@ export function renderOverview(app: App): HTMLElement {
     section(
       'Spiel',
       row('Karte', `${s.settings.size} (${s.width}×${s.height}), Startwert ${s.settings.seed}`),
+      row('Szenario', scenarioOf(s).name),
       row('Schwierigkeit', DIFFICULTY_NAMES[s.settings.difficulty]),
       row('Dauer', `${s.settings.maxTurns} Runden (bis ${endYear})`),
     ),

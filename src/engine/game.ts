@@ -1,6 +1,7 @@
 import { BUILDINGS, BUILDING_IDS, GOODS, GOOD_IDS } from './data';
 import { generateSpecials, generateWorld } from './mapgen';
 import { generateSeaZones } from './naval';
+import { applyScenario } from './scenario';
 import { prestige } from './score';
 import type { GameSettings, GameState } from './types';
 export const SAVE_VERSION = 4;
@@ -11,6 +12,7 @@ export function newGame(settings: GameSettings): GameState {
     n.history.prestige.push(prestige(s, n.id));
     n.history.treasury.push(n.treasury);
   }
+  applyScenario(s);
   return s;
 }
 

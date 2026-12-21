@@ -317,7 +317,11 @@ export interface GameSettings {
   maxTurns: number;
   /** Sieg per Kongress-Abstimmung (Standard: an) */
   congress?: boolean;
+  /** Startszenario (Standard: 1850 – Aufbruch) */
+  scenario?: ScenarioId;
 }
+
+export type ScenarioId = 'aufbruch' | 'gruender' | 'wettruesten';
 
 export interface CongressResult {
   turn: number;

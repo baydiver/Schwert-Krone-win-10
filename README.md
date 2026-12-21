@@ -70,6 +70,8 @@ Die fertigen `.exe`-Dateien liegen danach im Ordner `release\`. Zum direkten Sta
 | **Seestreitkräfte** | Seegebiete, Kriegsschiffe in drei Generationen und Truppentransporter; Seeschlachten, Blockaden feindlicher Häfen und Landungen an fremden Küsten. |
 | **Schlachten** | Eigene Schlachten auf einem Hex-Schlachtfeld aus dem Provinzgelände selbst befehligen (Deckung, Flüsse mit Brücken und Furten, Schanzen, Flanken, Reserven) – oder automatisch berechnen lassen. |
 
+**Szenarien:** „1850 – Aufbruch“, „1865 – Gründerjahre“ und „1880 – Wettrüsten“ (die Welt wird bis zum Startjahr vorentwickelt), 3 bis 7 Großmächte auf drei Kartengrößen.
+
 **Sieg:** Vorherrschaft (die Hälfte aller Provinzen), Eroberung aller Rivalen, eine Zweidrittelmehrheit im Kongress der Nationen (ab 1860 alle zehn Jahre, abschaltbar) – oder das höchste Prestige am Ende der Epoche.
 
 ### Steuerung
@@ -113,6 +115,7 @@ src/engine/   Spiellogik ohne Oberfläche (deterministisch, vollständig testbar
   naval.ts      Seegebiete, Flotten, Seeschlachten, Blockaden, Landungen
   minors.ts     Kleinstaaten: Handel, Nachfrage und Angebot, Konzessionen
   congress.ts   Kongress der Nationen: Kandidaten, Stimmen, Abstimmungssieg
+  scenario.ts   Startszenarien mit vorentwickelter Welt
   civilians.ts  Kolonnen und ihre Aufträge (Bahn, Depots, Häfen, Ausbau, Erkundung)
   diplomacy.ts  Beziehungen, Verträge, Krieg und Frieden
   ai.ts         Computergegner (Wirtschaft, Bahnbau, Handel, Militär, Diplomatie)
