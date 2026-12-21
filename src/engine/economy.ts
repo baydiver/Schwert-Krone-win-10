@@ -153,8 +153,8 @@ export function rawProduction(s: GameState, nation: number): RawProduction {
   const capacity = transportCapacity(n);
   // Blockierte Heimathäfen legen die Handelsflotte still
   const seaCapacity = homePortStatus(s, nation) === 'blockaded' ? 0 : shipCapacity(n);
-  const deliveredRail = allocateTransport(rail, capacity);
-  const deliveredSea = allocateTransport(sea, seaCapacity);
+  const deliveredRail = allocateTransport(rail, capacity, n.transportPlan);
+  const deliveredSea = allocateTransport(sea, seaCapacity, n.transportPlan);
   const raw: Partial<Stock> = { ...rail };
   for (const [g, v] of Object.entries(sea) as Array<[GoodId, number]>) add(raw, g, v);
   const delivered: Partial<Stock> = { ...deliveredRail };
@@ -176,10 +176,41 @@ export function rawProduction(s: GameState, nation: number): RawProduction {
  * Verteilt die Transportkapazität gerecht auf alle Güter ("Wasserfüllung"):
  * kleine Mengen kommen vollständig an, große Mengen werden gekappt.
  */
-export function allocateTransport(raw: Partial<Stock>, capacity: number): Partial<Stock> {
+/** Wert im Transportplan für „Vorrang“ */
+export const TRANSPORT_PRIORITY = -2;
+
+/**
+ * Verteilt die Transportkapazität auf die Güter: zuerst Güter mit Vorrang,
+ * dann alle übrigen gerecht („Wasserfüllung“: kleine Mengen kommen vollständig an,
+ * große werden gekappt). Höchstmengen aus dem Transportplan werden beachtet.
+ */
+export function allocateTransport(raw: Partial<Stock>, capacity: number, plan?: Partial<Record<GoodId, number>>): Partial<Stock> {
+  const limited: Partial<Stock> = {};
+  const prio: Partial<Stock> = {};
+  const normal: Partial<Stock> = {};
+  for (const g of Object.keys(raw) as GoodId[]) {
+    const amount = raw[g] ?? 0;
+    if (amount <= 0) continue;
+    const p = plan?.[g];
+    if (p === TRANSPORT_PRIORITY) prio[g] = amount;
+    else if (p !== undefined && p >= 0) {
+      const v = Math.min(amount, p);
+      if (v > 0) normal[g] = v;
+      limited[g] = v;
+    } else normal[g] = amount;
+  }
+  const first = fillEvenly(prio, capacity);
+  const used = Object.values(first).reduce((a, b) => a + (b ?? 0), 0);
+  const second = fillEvenly(normal, capacity - used);
+  const delivered: Partial<Stock> = { ...first };
+  for (const [g, v] of Object.entries(second) as Array<[GoodId, number]>) delivered[g] = (delivered[g] ?? 0) + v;
+  return delivered;
+}
+
+function fillEvenly(raw: Partial<Stock>, capacity: number): Partial<Stock> {
   const goods = (Object.keys(raw) as GoodId[]).filter((g) => (raw[g] ?? 0) > 0);
   const delivered: Partial<Stock> = {};
-  let left = capacity;
+  let left = Math.max(0, capacity);
   let open = goods.slice().sort((a, b) => (raw[a] ?? 0) - (raw[b] ?? 0));
   while (open.length && left > 0) {
     const share = Math.floor(left / open.length);
@@ -440,9 +471,11 @@ export function runTrade(s: GameState, rng: Rng, flows: Record<GoodId, number>):
     for (const buyer of buyers) {
       let want = buys.get(buyer.id)![g] ?? 0;
       const sellers = rng.shuffle(alive.filter((n) => (sells.get(n.id)![g] ?? 0) > 0 && canTrade(s, n.id, buyer.id)));
-      // Handelspartner mit Abkommen werden bevorzugt
-      sellers.sort((a, b) => (s.treaties.some((t) => t.type === 'handel' && ((t.a === b.id && t.b === buyer.id) || (t.b === b.id && t.a === buyer.id))) ? 1 : 0) -
-        (s.treaties.some((t) => t.type === 'handel' && ((t.a === a.id && t.b === buyer.id) || (t.b === a.id && t.a === buyer.id))) ? 1 : 0));
+      // Bevorzugte Partner des Käufers zuerst, dann Partner mit Handelsabkommen
+      const rank = (x: Nation) =>
+        (buyer.preferred?.includes(x.id) ? 2 : 0) +
+        (s.treaties.some((t) => t.type === 'handel' && ((t.a === x.id && t.b === buyer.id) || (t.b === x.id && t.a === buyer.id))) ? 1 : 0);
+      sellers.sort((a, b) => rank(b) - rank(a));
       for (const seller of sellers) {
         if (want <= 0) break;
         const offer = sells.get(seller.id)![g] ?? 0;

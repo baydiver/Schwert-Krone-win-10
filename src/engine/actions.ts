@@ -262,6 +262,28 @@ export function trainExpert(s: GameState, nation: number): Result {
   return ok('Ein Facharbeiter wurde zum Meister ausgebildet.');
 }
 
+// ---------------- Transportplan und Handelspartner ----------------
+
+/** value: undefined = automatisch, -2 = Vorrang, Zahl ≥ 0 = Höchstmenge je Runde */
+export function setTransportPlan(s: GameState, nation: number, g: GoodId, value: number | undefined): void {
+  const n = s.nations[nation];
+  n.transportPlan ??= {};
+  if (value === undefined) delete n.transportPlan[g];
+  else n.transportPlan[g] = value < 0 ? -2 : Math.floor(value);
+}
+
+export function togglePreferred(s: GameState, nation: number, other: number): Result {
+  const n = s.nations[nation];
+  if (nation === other) return fail('Ungültiger Partner.');
+  n.preferred ??= [];
+  if (n.preferred.includes(other)) {
+    n.preferred = n.preferred.filter((x) => x !== other);
+    return ok(`${s.nations[other].name} ist kein bevorzugter Handelspartner mehr.`);
+  }
+  n.preferred.push(other);
+  return ok(`${s.nations[other].name} wird beim Einkauf bevorzugt.`);
+}
+
 // ---------------- Handelsflotte ----------------
 
 export const SHIP: Cost = { goods: SHIP_COST, money: SHIP_MONEY };

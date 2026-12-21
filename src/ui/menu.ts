@@ -182,7 +182,7 @@ export function showHelp(): void {
     ),
     sec(
       'Anbindung und Transport',
-      'Rohstoffe werden an Sammelstellen eingesammelt: an der Hauptstadt, an Depots auf dem Schienennetz und an Häfen – jeweils im Umkreis von einem Feld. Häfen außerhalb des Netzes verschiffen ihre Güter mit der Handelsflotte, sofern es einen Heimathafen gibt (Küstenhauptstadt oder Hafen am Netz). Güterzüge begrenzen, wie viel per Bahn ankommt.',
+      'Rohstoffe werden an Sammelstellen eingesammelt: an der Hauptstadt, an Depots auf dem Schienennetz und an Häfen – jeweils im Umkreis von einem Feld. Häfen außerhalb des Netzes verschiffen ihre Güter mit der Handelsflotte, sofern es einen Heimathafen gibt (Küstenhauptstadt oder Hafen am Netz). Güterzüge begrenzen, wie viel per Bahn ankommt. Im Transportplan (Industrie) legst du je Rohstoff „Vorrang“ oder eine Höchstmenge fest; der Rest wird gleichmäßig verteilt.',
     ),
     sec(
       'Industrie und Arbeitskräfte',
@@ -191,7 +191,7 @@ export function showHelp(): void {
     ),
     sec(
       'Handel',
-      'Aufträge gelten jede Runde, bis du sie änderst. Zuerst handeln die Großmächte untereinander zum Handelspreis; was übrig bleibt, geht an den Weltmarkt (Verkauf 85 %, Kauf 115 %). Wie viel du handeln kannst, begrenzt der Laderaum: fremde Frachter plus deine eigene Handelsflotte. Mit Embargos sperrst du den Handel mit einer Nation, mit Subventionen gewährst du ihr Preisnachlass.',
+      'Aufträge gelten jede Runde, bis du sie änderst. Zuerst handeln die Großmächte untereinander zum Handelspreis; was übrig bleibt, geht an den Weltmarkt (Verkauf 85 %, Kauf 115 %). Wie viel du handeln kannst, begrenzt der Laderaum: fremde Frachter plus deine eigene Handelsflotte. Mit Embargos sperrst du den Handel mit einer Nation, mit Subventionen gewährst du ihr Preisnachlass. Unter „Angebote der Großmächte“ siehst du, was die anderen anbieten und suchen, und kannst bevorzugte Partner festlegen, bei denen du zuerst einkaufst.',
     ),
     sec(
       'Militär',

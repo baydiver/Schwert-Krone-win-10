@@ -19,10 +19,11 @@ import {
   upgradeCost,
   canAfford,
   missingText,
+  setTransportPlan,
 } from '../../engine/actions';
 import { BASE_TRADE, BASE_TRANSPORT, BUILDINGS, BUILDING_IDS, CIVILIANS, CIV_TYPES, CIV_UPKEEP, FRESH_FOOD, GOODS, MAX_BUILDING_LEVEL } from '../../engine/data';
 import { civiliansOf, civilianCost, recruitCivilian, recruitCivilianCheck } from '../../engine/civilians';
-import { foodNeed, plannedProduction, rationNeed, rawProduction, tradeCapacity, type ProductionLimit } from '../../engine/economy';
+import { foodNeed, plannedProduction, rationNeed, rawProduction, tradeCapacity, TRANSPORT_PRIORITY, type ProductionLimit } from '../../engine/economy';
 import type { GoodId } from '../../engine/types';
 import { buildingCapacity, buildingOutputMult, hasHomePort, hasTech, landTileCount, laborTotal, shipCapacity } from '../../engine/world';
 import type { App } from '../app';
@@ -233,7 +234,7 @@ export function renderIndustry(app: App): HTMLElement {
       h(
         'table',
         { class: 'table compact' },
-        h('thead', null, h('tr', null, h('th', null, 'Rohstoff'), h('th', null, 'gefördert'), h('th', null, 'geliefert'))),
+        h('thead', null, h('tr', null, h('th', null, 'Rohstoff'), h('th', null, 'gefördert'), h('th', null, 'geliefert'), h('th', null, 'Plan'))),
         h(
           'tbody',
           null,
@@ -244,6 +245,7 @@ export function renderIndustry(app: App): HTMLElement {
               h('td', null, goodChip(g, GOODS[g].name)),
               h('td', null, String(raw0.raw[g] ?? 0)),
               h('td', { class: (raw0.delivered[g] ?? 0) < (raw0.raw[g] ?? 0) ? 'warn' : '' }, String(raw0.delivered[g] ?? 0)),
+              h('td', null, transportSelect(app, g)),
             ),
           ),
           raw0.gold > 0 ? h('tr', null, h('td', null, goodChip('gold', 'Gold')), h('td', null, String(raw0.gold)), h('td', null, `${raw0.gold * 45} Taler`)) : null,
@@ -251,6 +253,7 @@ export function renderIndustry(app: App): HTMLElement {
       ),
     );
   }
+  if (goods.length) trans.append(h('p', { class: 'muted small' }, '„Vorrang“-Güter werden zuerst befördert, „Höchstens“ begrenzt die Menge; der Rest der Kapazität wird gleichmäßig verteilt.'));
   const trainCheck = canAfford(n, TRAIN) ? { ok: true, msg: '' } : { ok: false, msg: missingText(n, TRAIN) };
   trans.append(actionButton('Güterzug bauen', trainCheck, () => app.act(buildTrain(s, me), false), { cost: TRAIN, nation: n }));
   root.append(trans);
@@ -269,4 +272,29 @@ export function renderIndustry(app: App): HTMLElement {
   fleet.append(actionButton('Handelsschiff bauen', buildShipCheck(s, me), () => app.act(buildShip(s, me), false), { cost: SHIP, nation: n }));
   root.append(fleet);
   return root;
+}
+
+/** Auswahl des Transportplans für einen Rohstoff. */
+function transportSelect(app: App, g: GoodId): HTMLElement {
+  const s = app.state!;
+  const me = s.player;
+  const cur = s.nations[me].transportPlan?.[g];
+  const value = cur === undefined ? 'auto' : cur === TRANSPORT_PRIORITY ? 'prio' : String(cur);
+  const options: Array<[string, string]> = [
+    ['auto', 'Automatisch'],
+    ['prio', 'Vorrang'],
+    ...[0, 2, 4, 6, 8, 12, 16].map((v) => [String(v), `Höchstens ${v}`] as [string, string]),
+  ];
+  return h(
+    'select',
+    {
+      class: 'select small',
+      onchange: (e: Event) => {
+        const v = (e.target as HTMLSelectElement).value;
+        setTransportPlan(s, me, g, v === 'auto' ? undefined : v === 'prio' ? TRANSPORT_PRIORITY : Number(v));
+        app.refresh();
+      },
+    },
+    ...options.map(([v, label]) => h('option', { value: v, selected: v === value }, label)),
+  );
 }

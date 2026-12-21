@@ -1,11 +1,11 @@
-import { setTradeOrder } from '../../engine/actions';
+import { setTradeOrder, togglePreferred } from '../../engine/actions';
 import { GOODS, GOOD_IDS } from '../../engine/data';
 import type { GoodId } from '../../engine/types';
 import { rationNeed, tradeCapacity } from '../../engine/economy';
 import { buyPrice, sellPrice, tradePrice, tradeTreatyCount } from '../../engine/world';
 import type { App } from '../app';
 import { fmt, fmt1, h, signed } from '../dom';
-import { goodName, note, section, sparkline, stepper } from './common';
+import { flag, goodChip, goodName, note, section, sparkline, stepper } from './common';
 
 export function renderTrade(app: App): HTMLElement {
   const s = app.state!;
@@ -42,6 +42,8 @@ export function renderTrade(app: App): HTMLElement {
         : null,
     ),
   );
+
+  root.append(offersSection(app));
 
   let expectIn = 0;
   let expectOut = 0;
@@ -193,4 +195,54 @@ function suggestSales(app: App): void {
     const surplus = n.stock[g] - (keep[g] ?? 0);
     if (surplus > 0 && !(n.buy[g] ?? 0)) setTradeOrder(s, me, g, 'sell', surplus);
   }
+}
+
+/** Angebote und Gesuche der anderen Großmächte, bevorzugte Handelspartner. */
+function offersSection(app: App): HTMLElement {
+  const s = app.state!;
+  const me = s.player;
+  const n = s.nations[me];
+  const others = s.nations.filter((o) => o.alive && o.id !== me);
+  const chips = (rec: Partial<Record<GoodId, number>>) => {
+    const list = (Object.entries(rec) as Array<[GoodId, number]>).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    return list.length ? h('span', { class: 'chips' }, ...list.slice(0, 6).map(([g, v]) => goodChip(g, v))) : h('span', { class: 'muted' }, '–');
+  };
+  return section(
+    'Angebote der Großmächte',
+    h('p', { class: 'muted small' }, 'Was die anderen Mächte zuletzt angeboten und gesucht haben. Bevorzugte Partner werden bei deinen Einkäufen zuerst bedient (vor Partnern mit Handelsabkommen).'),
+    h(
+      'table',
+      { class: 'table compact' },
+      h('thead', null, h('tr', null, h('th', null, 'Nation'), h('th', null, 'bietet an'), h('th', null, 'sucht'), h('th', null, ''))),
+      h(
+        'tbody',
+        null,
+        ...others.map((o) => {
+          const blocked = s.war[me][o.id] || n.embargo.includes(o.id) || o.embargo.includes(me);
+          const pref = n.preferred?.includes(o.id) ?? false;
+          return h(
+            'tr',
+            null,
+            h('td', null, flag(o.color, 12), ` ${o.name}`),
+            h('td', null, blocked ? h('span', { class: 'bad small' }, s.war[me][o.id] ? 'Krieg' : 'Embargo') : chips(o.sell)),
+            h('td', null, blocked ? '' : chips(o.buy)),
+            h(
+              'td',
+              null,
+              h(
+                'button',
+                {
+                  class: `btn small ${pref ? 'active' : ''}`,
+                  disabled: blocked,
+                  title: pref ? 'Nicht mehr bevorzugen' : 'Beim Einkauf zuerst bei dieser Nation kaufen',
+                  onclick: () => app.act(togglePreferred(s, me, o.id), false),
+                },
+                pref ? 'Bevorzugt ✓' : 'Bevorzugen',
+              ),
+            ),
+          );
+        }),
+      ),
+    ),
+  );
 }

@@ -241,6 +241,10 @@ export interface Nation {
   unsupplied: boolean;
   /** Alle Heimathäfen sind blockiert */
   blockaded?: boolean;
+  /** Transportplan je Rohstoff: fehlt = automatisch, TRANSPORT_PRIORITY = Vorrang, Zahl ≥ 0 = Höchstmenge */
+  transportPlan?: Partial<Record<GoodId, number>>;
+  /** Bevorzugte Handelspartner (werden beim Handel zuerst bedient) */
+  preferred?: number[];
   buy: Partial<Stock>;
   sell: Partial<Stock>;
   diploDone: number[];
