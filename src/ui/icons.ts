@@ -51,6 +51,8 @@ const GOOD_SVG: Record<GoodId | 'gold', string> = {
 };
 
 const CIV_SVG: Record<CivType, string> = {
+  erschliesser:
+    '<path d="M5 3h10l4 4v14H5z" fill="#f6efdc" stroke="#5a4a30" stroke-width=".9"/><path d="M8 9h8M8 12h8M8 15h4" stroke="#8a7a58" stroke-width=".9"/><circle cx="16" cy="17" r="3" fill="#b8342e" stroke="#5a1410" stroke-width=".8"/><path d="M15 20l-1 3 2-1 2 1-1-3" fill="#b8342e"/>',
   vermesser:
     '<path d="M12 4v4M7 21l5-13 5 13M12 8l0 13" stroke="#3a2f25" stroke-width="1.6" fill="none"/><rect x="8" y="2" width="8" height="4" rx="1" fill="#c9a84a" stroke="#3a2f25"/><circle cx="16" cy="4" r="1.3" fill="#2f5fa8"/>',
   pioniere:

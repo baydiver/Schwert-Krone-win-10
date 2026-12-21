@@ -117,7 +117,7 @@ export function developCost(s: GameState, tile: number): Cost {
 export function developCheck(s: GameState, nation: number, tile: number): Result {
   const t = s.tiles[tile];
   const n = s.nations[nation];
-  if (tileOwner(s, tile) !== nation) return fail('Das Feld gehört nicht zu deinem Reich.');
+  if (tileOwner(s, tile) !== nation && t.concession !== nation) return fail('Das Feld gehört nicht zu deinem Reich.');
   if (tile === n.capitalTile) return fail('Die Hauptstadt liefert keine Rohstoffe.');
   const cat = tileCategory(s, tile);
   if (!cat) return fail('Dieses Gelände liefert keine Rohstoffe.');

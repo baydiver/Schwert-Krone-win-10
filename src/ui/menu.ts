@@ -212,6 +212,7 @@ export function showHelp(): void {
       'Diplomatie',
       'Pflege Beziehungen durch Geschenke, Gesandtschaften, Botschaften und Verträge: Handelsabkommen, Nichtangriffspakt und Verteidigungsbündnis (Pakt und Bündnis setzen eine Gesandtschaft voraus; Verbündete treten bei, wenn du angegriffen wirst). Wer einen Pakt bricht, verliert überall an Ansehen.',
       'Unabhängige Kleinstaaten gewinnst du mit Einfluss: Eine Gesandtschaft lässt ihn jede Runde wachsen, Entwicklungshilfe gibt einen Schub. Ab 50 Einfluss ist ein Anschlussvertrag möglich, bei 100 schließt sich der Kleinstaat von selbst an – auch fern deiner Grenzen. Alternativ kann er besetzt werden.',
+      'Mit Gesandtschaft wird der Kleinstaat zum Handelspartner: Er kauft deine Fertigwaren (Waren, Kleidung, Möbel, Papier, Maschinen, Konserven) zu guten Preisen und verkauft dir seine Rohstoffe, wenn du sie beauftragst. Ein Erschließer erwirbt Konzessionen auf einzelnen Feldern – deren Erträge fließen über die Grenze (eigenes angebundenes Feld nebenan) oder per Schiff (Heimathafen) in dein Reich, und deine Agrar-, Forst- und Bergbaukolonnen dürfen sie ausbauen. Handel und Konzessionen stärken den Einfluss; geht der Kleinstaat an eine andere Macht, erlöschen die Konzessionen.',
     ),
     sec(
       'Steuerung',

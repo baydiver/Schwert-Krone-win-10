@@ -2,6 +2,7 @@ import { CIVILIANS, CIV_MOVE, DEPOT_COST, DEPOT_MONEY, HAFEN_COST, HAFEN_MONEY, 
 import type { Result } from './diplomacy';
 import { canAfford, costText, developCheck, developCost, DRAIN_COST, drainCheck, missingText, pay, railCost, type Cost } from './actions';
 import { adjacency } from './hex';
+import { concessionAllowed, concessionCost } from './minors';
 import { addLog } from './log';
 import type { Civilian, CivType, GameState, JobKind } from './types';
 import { hasTech, isCoastal, railNetwork, tileCategory, tileOwner } from './world';
@@ -120,6 +121,8 @@ export function jobOptions(s: GameState, civ: Civilian, tile: number): JobOption
   const out: JobOption[] = [];
   if (t.terrain === 'wasser') return out;
   const own = tileOwner(s, tile) === nation;
+  // Konzessionsfelder in Kleinstaaten dürfen wie eigenes Land erkundet und ausgebaut werden
+  const workable = own || t.concession === nation;
   const isCapital = tile === n.capitalTile;
   const reach = civPath(s, nation, civ.tile, tile);
   const unreachable = reach === null ? fail('Das Feld ist für die Kolonne nicht erreichbar.') : null;
@@ -127,7 +130,7 @@ export function jobOptions(s: GameState, civ: Civilian, tile: number): JobOption
   switch (civ.type) {
     case 'vermesser': {
       if (!SURVEY_TERRAIN.has(t.terrain) || isCapital) break;
-      const r = !own ? fail('Nur eigenes Land kann erkundet werden.') : t.surveyed ? fail('Dieses Feld ist bereits erkundet.') : canAfford(n, SURVEY_COST) ? ok() : fail(missingText(n, SURVEY_COST));
+      const r = !workable ? fail('Nur eigenes Land und eigene Konzessionen können erkundet werden.') : t.surveyed ? fail('Dieses Feld ist bereits erkundet.') : canAfford(n, SURVEY_COST) ? ok() : fail(missingText(n, SURVEY_COST));
       out.push({ kind: 'erkunden', label: 'Nach Bodenschätzen suchen', cost: SURVEY_COST, turns: 1, check: withReach(r) });
       break;
     }
@@ -161,10 +164,18 @@ export function jobOptions(s: GameState, civ: Civilian, tile: number): JobOption
       }
       break;
     }
+    case 'erschliesser': {
+      if (t.province < 0 || s.provinces[t.province].owner !== -1) break;
+      const allowed = concessionAllowed(s, nation, tile);
+      const cost = concessionCost(s, tile);
+      const r = !allowed.ok ? fail(allowed.msg) : canAfford(n, cost) ? ok() : fail(missingText(n, cost));
+      out.push({ kind: 'konzession', label: 'Konzession erwerben', cost, turns: 2, check: withReach(r) });
+      break;
+    }
     case 'agrar':
     case 'forst':
     case 'bergbau': {
-      if (!own || isCapital) break;
+      if (!workable || isCapital) break;
       if (civ.type === 'agrar' && t.terrain === 'sumpf') {
         out.push({ kind: 'trockenlegen', label: 'Sumpf trockenlegen', cost: DRAIN_COST, turns: 2, check: withReach(drainCheck(s, nation, tile)) });
         break;
@@ -201,6 +212,7 @@ export function jobLabel(kind: JobKind): string {
     bahn: 'baut Bahn',
     depot: 'baut Depot',
     hafen: 'baut Hafen',
+    konzession: 'verhandelt Konzession',
   }[kind];
 }
 
@@ -219,6 +231,8 @@ function stepCost(s: GameState, civ: Civilian): Cost | null {
       return HAFEN;
     case 'trockenlegen':
       return DRAIN_COST;
+    case 'konzession':
+      return concessionCost(s, tile);
     case 'ausbau': {
       const t = s.tiles[tile];
       if (t.oil && !t.well) return WELL_COST;
@@ -312,6 +326,16 @@ function finishStep(s: GameState, civ: Civilian): void {
       t.structure = 'depot';
       civ.job = null;
       break;
+    case 'konzession': {
+      if (prov.owner === -1 && t.concession === undefined) {
+        t.concession = civ.owner;
+        if (!prov.influence || prov.influence.length !== s.nations.length) prov.influence = s.nations.map((_, i) => prov.influence?.[i] ?? 0);
+        prov.influence[civ.owner] = Math.min(100, prov.influence[civ.owner] + 3);
+        addLog(s, 'econ', `${n.name} erwirbt eine Konzession in ${prov.name}.`, [civ.owner]);
+      }
+      civ.job = null;
+      break;
+    }
     case 'hafen':
       t.structure = 'hafen';
       addLog(s, 'econ', `${n.name} eröffnet einen Hafen in ${prov.name}.`, [civ.owner]);
@@ -369,10 +393,16 @@ export function processCivilians(s: GameState): void {
     const job = civ.job;
     if (!job) continue;
     const target = workTile(civ);
-    // Ziel noch gültig?
-    if (tileOwner(s, target) !== civ.owner) {
+    // Ziel noch gültig? (Konzessionen liegen in Kleinstaaten)
+    const tt = s.tiles[target];
+    const minorTarget = s.provinces[tt.province]?.owner === -1;
+    const valid =
+      job.kind === 'konzession'
+        ? minorTarget && tt.concession === undefined && s.nations[civ.owner].minorLegations.includes(tt.province)
+        : tileOwner(s, target) === civ.owner || (minorTarget && tt.concession === civ.owner);
+    if (!valid) {
       civ.job = null;
-      civ.status = 'Auftrag abgebrochen: Feld gehört nicht mehr zum Reich';
+      civ.status = job.kind === 'konzession' ? 'Auftrag abgebrochen: Konzession nicht mehr möglich' : 'Auftrag abgebrochen: Feld gehört nicht mehr zum Reich';
       continue;
     }
     if (civ.tile !== target) {

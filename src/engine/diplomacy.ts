@@ -245,6 +245,9 @@ export function updateInfluence(s: GameState): void {
       }
       if (n.minorLegations.includes(p.id)) infl[n.id] = Math.min(100, infl[n.id] + 3 + (hasTech(n, 'telegraf') ? 1 : 0));
       else infl[n.id] = Math.max(0, infl[n.id] - 0.3);
+      // Konzessionen binden den Kleinstaat zusätzlich an die Großmacht
+      const conc = p.tiles.filter((t) => s.tiles[t].concession === n.id).length;
+      if (conc) infl[n.id] = Math.min(100, infl[n.id] + Math.min(2, conc * 0.5));
     }
     let best = -1;
     for (const n of s.nations) if (n.alive && infl[n.id] >= 100 && (best < 0 || infl[n.id] > infl[best])) best = n.id;

@@ -42,6 +42,7 @@ import {
 import { foodNeed, plannedProduction, rationNeed, rawProduction } from './economy';
 import { adjacency, hexDistance } from './hex';
 import { canAttack, LANDING_FACTOR, provinceDefensePower } from './military';
+import { concessionDelivery } from './minors';
 import {
   buildWarship,
   buildWarshipCheck,
@@ -310,6 +311,29 @@ function chooseJob(
       }
       return null;
     }
+    case 'erschliesser': {
+      // Konzessionen auf den ertragreichsten Feldern befreundeter Kleinstaaten
+      const portOpen = hasHomePort(s, n.id, net);
+      let best: JobChoice | null = null;
+      let bestScore = 0.4;
+      for (const pid of n.minorLegations) {
+        const p = s.provinces[pid];
+        if (p.owner !== -1) continue;
+        for (const t of p.tiles) {
+          if (claimed.has(t) || s.tiles[t].concession !== undefined) continue;
+          const mode = concessionDelivery(s, n.id, t, conn, portOpen);
+          if (!mode) continue;
+          let score = tileValue(s, t, foodShort);
+          if (s.tiles[t].gems || s.tiles[t].well) score *= 1.4;
+          score /= 1 + hexDistance(s.width, civ.tile, t) / 14;
+          if (score > bestScore) {
+            bestScore = score;
+            best = { tile: t, kind: 'konzession' };
+          }
+        }
+      }
+      return valid(best);
+    }
     default: {
       const wanted = civ.type === 'agrar' ? 'agrar' : civ.type === 'forst' ? 'forst' : 'bergbau';
       let best: JobChoice | null = null;
@@ -371,6 +395,7 @@ function aiCivilians(s: GameState, n: Nation): void {
     agrar: 1 + (foodShort ? 1 : 0),
     forst: 1,
     bergbau: 1 + (provinces > 8 ? 1 : 0),
+    erschliesser: n.minorLegations.length > 0 && n.treasury > res + 600 ? 1 : 0,
   };
   for (const type of CIV_TYPES) {
     const ofType = mine.filter((c) => c.type === type);

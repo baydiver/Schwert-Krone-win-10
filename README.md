@@ -65,7 +65,7 @@ Die fertigen `.exe`-Dateien liegen danach im Ordner `release\`. Zum direkten Sta
 | **Industrie** | 13 Betriebe: Sägewerk, Stahlwerk, Weberei, Baumwollspinnerei, Papiermühle, Raffinerie, Konservenfabrik, Maschinenfabrik, Kleiderfabrik, Warenmanufaktur, Möbeltischlerei, Waffenfabrik und Elektrizitätswerk. Neue Arbeiter brauchen Kleidung und Möbel, Ausbildung braucht Papier; Arbeiter, Facharbeiter und Meister müssen ernährt werden. |
 | **Handel** | Erst mit den anderen Großmächten (Handelspartner bevorzugt, Embargos, Subventionen), dann mit dem Weltmarkt. Die eigene Handelsflotte erweitert den Laderaum. |
 | **Erfindungen** | 22 Patente vom Fruchtwechsel bis zum Schlachtschiff, die Ausbaustufen, Betriebe sowie Einheiten- und Schiffsgenerationen freischalten. |
-| **Diplomatie** | Geschenke, Gesandtschaften und Botschaften, Handelsabkommen, Nichtangriffspakte, Bündnisse, Krieg und Frieden; Einfluss auf Kleinstaaten bis zum Anschluss. |
+| **Diplomatie** | Geschenke, Gesandtschaften und Botschaften, Handelsabkommen, Nichtangriffspakte, Bündnisse, Krieg und Frieden; Einfluss auf Kleinstaaten bis zum Anschluss; Handel mit Kleinstaaten und Konzessionen durch Erschließer. |
 | **Militär** | Infanterie, Kavallerie und Artillerie in mehreren Generationen, versorgt mit Rüstung und Proviant. Fällt eine Hauptstadt, kapituliert die Nation. |
 | **Seestreitkräfte** | Seegebiete, Kriegsschiffe in drei Generationen und Truppentransporter; Seeschlachten, Blockaden feindlicher Häfen und Landungen an fremden Küsten. |
 | **Schlachten** | Eigene Schlachten auf einem Hex-Schlachtfeld aus dem Provinzgelände selbst befehligen (Deckung, Flüsse mit Brücken und Furten, Schanzen, Flanken, Reserven) – oder automatisch berechnen lassen. |
@@ -111,6 +111,7 @@ src/engine/   Spiellogik ohne Oberfläche (deterministisch, vollständig testbar
   military.ts   Truppenbefehle, Schlachten, Eroberung, Kapitulation
   tactical.ts   Taktische Schlachten: Schlachtfeld, Bewegung, Feuer, Nahkampf, Schlacht-KI
   naval.ts      Seegebiete, Flotten, Seeschlachten, Blockaden, Landungen
+  minors.ts     Kleinstaaten: Handel, Nachfrage und Angebot, Konzessionen
   civilians.ts  Kolonnen und ihre Aufträge (Bahn, Depots, Häfen, Ausbau, Erkundung)
   diplomacy.ts  Beziehungen, Verträge, Krieg und Frieden
   ai.ts         Computergegner (Wirtschaft, Bahnbau, Handel, Militär, Diplomatie)

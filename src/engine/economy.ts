@@ -17,6 +17,7 @@ import {
   unitCount,
 } from './data';
 import { adjacency } from './hex';
+import { concessionDelivery, concessionsOf, runMinorTrade } from './minors';
 import type { Rng } from './rng';
 import type { GameState, GoodId, Nation, Stock, TurnReport } from './types';
 import {
@@ -62,6 +63,7 @@ export function emptyReport(): TurnReport {
     tradeCapacity: 0,
     tradeVolume: 0,
     partners: {},
+    minorPartners: {},
     sold: {},
     bought: {},
     tradeIncome: 0,
@@ -118,6 +120,21 @@ export function rawProduction(s: GameState, nation: number): RawProduction {
       else add(conn[t] === 2 ? sea : rail, y.good, y.amount);
     }
   }
+  // Konzessionen in Kleinstaaten
+  const portOpen = homePortStatus(s, nation) === 'open';
+  for (const t of concessionsOf(s, nation)) {
+    if (s.provinces[s.tiles[t].province]?.owner !== -1) continue;
+    const y = tileYield(s, t);
+    if (!y) continue;
+    const mode = concessionDelivery(s, nation, t, conn, portOpen);
+    if (!mode) {
+      unconnected += y.amount;
+      continue;
+    }
+    if (y.good === 'gold') gold += y.amount;
+    else add(mode === 2 ? sea : rail, y.good, y.amount);
+  }
+
   // Fischfang: Häfen und Küstenhauptstadt befischen angrenzende Fischgründe
   const blocked = blockadedZones(s, nation);
   const fished = new Set<number>();
@@ -412,6 +429,9 @@ export function runTrade(s: GameState, rng: Rng, flows: Record<GoodId, number>):
     sells.set(n.id, sell);
     buys.set(n.id, buy);
   }
+
+  // Zuerst der Handel mit Kleinstaaten (nur mit Gesandtschaft)
+  runMinorTrade(s, sells, buys);
 
   const relationGain = new Map<string, number>();
   for (const g of GOOD_IDS) {

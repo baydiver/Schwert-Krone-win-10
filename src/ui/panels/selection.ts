@@ -9,6 +9,7 @@ import {
   armyAttack,
   availableUnits,
   connectedTiles,
+  hasHomePort,
   influenceOf,
   maxTileLevel,
   nationName,
@@ -24,6 +25,7 @@ import type { App } from '../app';
 import { fmt, h, raw } from '../dom';
 import { civIcon, unitIcon } from '../icons';
 import { renderSeaZone } from './naval';
+import { concessionDelivery, concessionLimit, minorDemand, minorOffer } from '../../engine/minors';
 import { confirmDialog } from '../modal';
 import { actionButton, flag, goodChip, note, row, section, stepper, unitsLine } from './common';
 
@@ -85,6 +87,23 @@ export function renderSelection(app: App): HTMLElement {
       h('p', { class: 'muted' }, t.terrain === 'sumpf' ? 'Sumpfland liefert keine Rohstoffe. Mit „Melioration“ kann es trockengelegt werden.' : 'Dieses Feld liefert keine Rohstoffe.'),
     );
   }
+  if (t.concession !== undefined) {
+    const holder = s.nations[t.concession];
+    fieldSection.append(row('Konzession', h('span', null, flag(holder.color, 12), ` ${holder.name}`)));
+    if (t.concession === me) {
+      const mode = concessionDelivery(s, me, tile, connectedTiles(s, me), hasHomePort(s, me));
+      fieldSection.append(
+        row(
+          'Anbindung',
+          mode === 1
+            ? h('span', { class: 'ok' }, '✔ über die Grenze ins Reich')
+            : mode === 2
+              ? h('span', { class: 'ok' }, '✔ per Schiff ins Reich')
+              : h('span', { class: 'bad' }, '✖ nicht angebunden – Grenze mit Bahnanschluss oder Heimathafen nötig'),
+        ),
+      );
+    }
+  }
   if (own && !isCapital) {
     const conn = connectedTiles(s, me);
     fieldSection.append(
@@ -141,7 +160,15 @@ export function renderSelection(app: App): HTMLElement {
     provSection.append(
       row('Dein Einfluss', h('span', null, h('b', null, `${Math.round(infl)} / 100`), n.minorLegations.includes(p.id) ? ' · Gesandtschaft vor Ort' : '')),
       ...(rivals.length ? [row('Konkurrenz', rivals.map((o) => `${o.name} ${Math.round(influenceOf(p, o.id))}`).join(', '))] : []),
-      note('Mit einer Gesandtschaft wächst dein Einfluss jede Runde. Ab 50 ist ein Anschlussvertrag möglich, bei 100 schließt sich der Kleinstaat von selbst an. Alternativ kann er von einer angrenzenden Provinz aus besetzt werden.'),
+      note('Mit einer Gesandtschaft wächst dein Einfluss jede Runde, und du kannst mit dem Kleinstaat handeln und Konzessionen erwerben. Handel und Konzessionen stärken den Einfluss zusätzlich. Ab 50 ist ein Anschlussvertrag möglich, bei 100 schließt sich der Kleinstaat von selbst an. Alternativ kann er von einer angrenzenden Provinz aus besetzt werden.'),
+      row('Bietet an', h('span', { class: 'chips' }, ...Object.entries(minorOffer(s, p.id)).map(([g, a]) => goodChip(g as GoodId, a as number)))),
+      row('Fragt nach', h('span', { class: 'chips' }, ...Object.entries(minorDemand(s, p.id)).map(([g, a]) => goodChip(g as GoodId, a as number)))),
+      row('Konzessionen', (() => {
+        const holders = new Map<number, number>();
+        for (const ti of p.tiles) if (s.tiles[ti].concession !== undefined) holders.set(s.tiles[ti].concession!, (holders.get(s.tiles[ti].concession!) ?? 0) + 1);
+        return holders.size ? [...holders].map(([id, c]) => `${s.nations[id].name} ${c}`).join(', ') : `keine (höchstens ${concessionLimit(s, p.id)} je Großmacht)`;
+      })()),
+      ...(n.report?.minorPartners[p.id] ? [row('Dein Handel', `${n.report.minorPartners[p.id]} Einheiten in der letzten Runde`)] : []),
       h(
         'div',
         { class: 'actions' },
@@ -277,7 +304,7 @@ function orderSection(app: App, from: number): HTMLElement {
   return sec;
 }
 
-const JOB_ORDER: JobKind[] = ['ausbau', 'erkunden', 'bahn', 'depot', 'hafen', 'trockenlegen'];
+const JOB_ORDER: JobKind[] = ['ausbau', 'erkunden', 'konzession', 'bahn', 'depot', 'hafen', 'trockenlegen'];
 
 /** Kolonnen auf dem Feld und mögliche Aufträge für dieses Feld. */
 function civilianSection(app: App, tile: number): HTMLElement | null {

@@ -811,6 +811,27 @@ export class MapRenderer {
       if (t.province < 0) continue;
       const [cx, cy] = this.center(s, i);
       if (t.gems) drawGems(ctx, cx, cy);
+      if (t.concession !== undefined && s.nations[t.concession]) {
+        // Konzession: Fähnchen der Großmacht
+        const fx = cx - 12;
+        const fy = cy - 4;
+        ctx.strokeStyle = '#2c2418';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(fx, fy + 9);
+        ctx.lineTo(fx, fy - 6);
+        ctx.stroke();
+        ctx.fillStyle = s.nations[t.concession].color;
+        ctx.beginPath();
+        ctx.moveTo(fx, fy - 6);
+        ctx.lineTo(fx + 8, fy - 3.5);
+        ctx.lineTo(fx, fy - 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+      }
       if (t.well) drawWell(ctx, cx, cy);
       else if (t.oil) drawOilSeep(ctx, cx, cy);
       if (t.rich) drawRichVein(ctx, cx, cy);

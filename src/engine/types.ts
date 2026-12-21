@@ -39,9 +39,9 @@ export type BuildingId =
   | 'moebelfabrik'
   | 'waffenfabrik';
 
-export type CivType = 'vermesser' | 'pioniere' | 'agrar' | 'forst' | 'bergbau';
+export type CivType = 'vermesser' | 'pioniere' | 'agrar' | 'forst' | 'bergbau' | 'erschliesser';
 
-export type JobKind = 'erkunden' | 'ausbau' | 'trockenlegen' | 'bahn' | 'depot' | 'hafen';
+export type JobKind = 'erkunden' | 'ausbau' | 'trockenlegen' | 'bahn' | 'depot' | 'hafen' | 'konzession';
 
 export type Deposit = 'gold' | 'oel' | 'reich' | 'edelstein';
 
@@ -83,6 +83,8 @@ export interface Tile {
   crop?: 'obst' | 'baumwolle';
   /** Fischgründe (Meeresfeld vor der Küste, über Häfen befischt) */
   fish?: boolean;
+  /** Konzession einer Großmacht auf einem Feld in einem Kleinstaat */
+  concession?: number;
   /** Sammelstelle des Verkehrsnetzes */
   structure?: 'depot' | 'hafen';
   /** Seegebiet eines Wasserfeldes (offenes Meer); fehlt bei Binnenseen */
@@ -186,6 +188,8 @@ export interface TurnReport {
   tradeCapacity: number;
   tradeVolume: number;
   partners: Record<string, number>;
+  /** Mit Kleinstaaten gehandelte Einheiten (Index = Provinz-ID) */
+  minorPartners: Record<string, number>;
   sold: Partial<Stock>;
   bought: Partial<Stock>;
   tradeIncome: number;

@@ -1,7 +1,7 @@
 import {
   BUILDINGS,
   BUILDING_IDS,
-  CIV_TYPES,
+  START_CIVS,
   GOODS,
   GOOD_IDS,
   MAP_SIZES,
@@ -384,7 +384,7 @@ export function generateWorld(settings: GameSettings): GameState {
   const civilians: Civilian[] = [];
   let nextId = 1;
   for (const n of nations) {
-    for (const type of CIV_TYPES) civilians.push({ id: nextId++, owner: n.id, type, tile: n.capitalTile, job: null });
+    for (const type of START_CIVS) civilians.push({ id: nextId++, owner: n.id, type, tile: n.capitalTile, job: null });
   }
 
   // Garnisonen

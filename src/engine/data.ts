@@ -308,8 +308,20 @@ export const CIVILIANS: Record<CivType, CivDef> = {
   agrar: { id: 'agrar', name: 'Agrarkolonne', short: 'Agrar', cost: { waren: 1 }, money: 100, description: 'Baut Acker-, Weide- und Steppenland aus und legt mit Melioration Sümpfe trocken.' },
   forst: { id: 'forst', name: 'Forstkolonne', short: 'Forst', cost: { waren: 1 }, money: 100, description: 'Erschließt Wälder für mehr Holz.' },
   bergbau: { id: 'bergbau', name: 'Bergbaukolonne', short: 'Bergbau', cost: { maschinen: 1, waren: 1 }, money: 120, description: 'Treibt Kohle-, Erz- und Goldminen voran und bohrt nach Erdöl.' },
+  erschliesser: {
+    id: 'erschliesser',
+    name: 'Erschließer',
+    short: 'Erschließer',
+    cost: { papier: 1, waren: 1 },
+    money: 120,
+    description: 'Erwirbt Konzessionen auf Feldern in Kleinstaaten mit eigener Gesandtschaft. Ihre Erträge fließen ins eigene Reich – per Schiff oder über die Grenze.',
+  },
 };
 export const CIV_TYPES = Object.keys(CIVILIANS) as CivType[];
+/** Kolonnen, mit denen jede Nation startet */
+export const START_CIVS: CivType[] = ['vermesser', 'pioniere', 'agrar', 'forst', 'bergbau'];
+/** Grundpreis einer Konzession in Talern (plus Aufschlag je Ausbaustufe und Bodenschatz) */
+export const CONCESSION_MONEY = 70;
 /** Felder, die eine Kolonne pro Runde zurücklegt */
 export const CIV_MOVE = 6;
 export const CIV_UPKEEP = 2;

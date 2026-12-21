@@ -5,6 +5,7 @@ import { driftRelations, updateInfluence } from './diplomacy';
 import { runFinances, runProduction, runTrade, updateMarket, zeroFlows } from './economy';
 import { addLog } from './log';
 import { isContested, prepareOrders, settleAttack, type PendingAttack } from './military';
+import { cleanupConcessions } from './minors';
 import { resolveFleets } from './naval';
 import { Rng } from './rng';
 import { prestige, ranking } from './score';
@@ -69,7 +70,8 @@ export function completeTurn(s: GameState, tp: TurnProgress): void {
   while (tp.next < tp.attacks.length) settleNext(s, tp);
   s.battles = tp.reports;
 
-  // 3. Kolonnen arbeiten
+  // 3. Kolonnen arbeiten (Konzessionen in eroberten Kleinstaaten erlöschen vorher)
+  cleanupConcessions(s);
   processCivilians(s);
 
   // 4. Wirtschaft: Förderung und Industrie, Handel, Finanzen
@@ -82,6 +84,7 @@ export function completeTurn(s: GameState, tp: TurnProgress): void {
   // 5. Diplomatie und Ereignisse
   driftRelations(s);
   updateInfluence(s);
+  cleanupConcessions(s);
   randomEvents(s, rng);
   if (s.turn % 8 === 7) {
     for (const p of s.provinces) if (p.owner === -1 && p.garrison.inf < 3) p.garrison.inf++;

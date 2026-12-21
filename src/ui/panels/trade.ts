@@ -18,13 +18,14 @@ export function renderTrade(app: App): HTMLElement {
   for (const g of GOOD_IDS) ordered += (n.sell[g] ?? 0) + (n.buy[g] ?? 0);
   const r = n.report;
   const partners = r ? Object.entries(r.partners).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]) : [];
+  const minors = r ? Object.entries(r.minorPartners ?? {}).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]) : [];
   root.append(
     section(
       'Handel',
       h(
         'p',
         { class: 'muted' },
-        `Aufträge gelten jede Runde, bis du sie änderst. Zuerst wird mit anderen Großmächten gehandelt – zum Handelspreis, Embargos ausgenommen, Handelspartner bevorzugt. Was übrig bleibt, verkauft der Weltmarkt für ${85 + Math.min(3, treaties) * 2} % bzw. liefert für 115 % des Preises.`,
+        `Aufträge gelten jede Runde, bis du sie änderst. Zuerst handeln Kleinstaaten, in denen du eine Gesandtschaft hast: Sie kaufen Fertigwaren für 105 % und verkaufen ihre Rohstoffe für 95 % des Handelspreises – das stärkt deinen Einfluss. Danach wird mit anderen Großmächten gehandelt (Embargos ausgenommen, Handelspartner bevorzugt). Was übrig bleibt, verkauft der Weltmarkt für ${85 + Math.min(3, treaties) * 2} % bzw. liefert für 115 % des Preises.`,
       ),
       h(
         'div',
@@ -35,6 +36,9 @@ export function renderTrade(app: App): HTMLElement {
       ordered > cap ? note('Mehr beauftragt als Laderaum vorhanden – alle Aufträge werden anteilig gekürzt. Mehr Handelsschiffe bauen (Industrie).', 'warn') : null,
       partners.length
         ? h('div', { class: 'small' }, 'Handelspartner der letzten Runde: ', partners.map(([id, v]) => `${s.nations[Number(id)].name} (${v})`).join(', '))
+        : null,
+      minors.length
+        ? h('div', { class: 'small' }, 'Kleinstaaten der letzten Runde: ', minors.map(([id, v]) => `${s.provinces[Number(id)].name} (${v})`).join(', '))
         : null,
     ),
   );
