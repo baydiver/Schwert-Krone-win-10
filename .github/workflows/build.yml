@@ -50,8 +50,47 @@ jobs:
           path: |
             release/*.exe
           if-no-files-found: error
-      - name: Release (nur bei Versions-Tags)
+      - name: Release (bei von Hand angelegten Versions-Tags)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: release/*.exe
+
+  # Nach jedem Merge nach main: Ist die Version in package.json neu, legt GitHub
+  # Tag und Release an und hängt Installer und portable EXE an.
+  release:
+    name: Release (bei neuer Versionsnummer auf main)
+    needs: windows
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version prüfen
+        id: version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "Tag v$VERSION gibt es schon – kein neuer Release."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+            echo "Neue Version v$VERSION – Release wird erstellt."
+          fi
+      - name: Versionshinweise aus CHANGELOG.md
+        if: steps.version.outputs.new == 'true'
+        run: node scripts/release-notes.mjs "${{ steps.version.outputs.version }}" > release-notes.md
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.new == 'true'
+        with:
+          name: dampf-und-krone-windows
+          path: release
+      - uses: softprops/action-gh-release@v2
+        if: steps.version.outputs.new == 'true'
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Dampf & Krone ${{ steps.version.outputs.version }}
+          body_path: release-notes.md
+          files: release/*.exe
+          fail_on_unmatched_files: true
