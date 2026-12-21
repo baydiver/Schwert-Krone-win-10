@@ -3,6 +3,7 @@ import {
   BUILDINGS,
   BUILDING_IDS,
   CIV_UPKEEP,
+  FISH_YIELD,
   FOOD_GOODS,
   GOLD_VALUE,
   GOOD_IDS,
@@ -15,6 +16,7 @@ import {
   UNIT_TYPES,
   unitCount,
 } from './data';
+import { adjacency } from './hex';
 import type { Rng } from './rng';
 import type { GameState, GoodId, Nation, Stock, TurnReport } from './types';
 import {
@@ -22,13 +24,16 @@ import {
   buildingCapacity,
   buildingOutputMult,
   buyPrice,
+  blockadedZones,
   connectedTiles,
+  hasTech,
   homePortStatus,
   isAtWar,
   landTileCount,
   laborTotal,
   sellPrice,
   shipCapacity,
+  tileBlockaded,
   tileOwner,
   tileYield,
   totalUnits,
@@ -113,6 +118,21 @@ export function rawProduction(s: GameState, nation: number): RawProduction {
       else add(conn[t] === 2 ? sea : rail, y.good, y.amount);
     }
   }
+  // Fischfang: Häfen und Küstenhauptstadt befischen angrenzende Fischgründe
+  const blocked = blockadedZones(s, nation);
+  const fished = new Set<number>();
+  const catchPer = FISH_YIELD + (hasTech(n, 'dampfschiff') ? 1 : 0);
+  const adj = adjacency(s.width, s.height);
+  const fishFrom = (i: number) => {
+    if (!conn[i] || tileOwner(s, i) !== nation || tileBlockaded(s, i, blocked)) return;
+    for (const nb of adj[i]) {
+      if (!s.tiles[nb].fish || fished.has(nb)) continue;
+      fished.add(nb);
+      add(conn[i] === 2 ? sea : rail, 'fisch', catchPer);
+    }
+  };
+  fishFrom(n.capitalTile);
+  for (let i = 0; i < s.tiles.length; i++) if (s.tiles[i].structure === 'hafen') fishFrom(i);
   const capacity = transportCapacity(n);
   // Blockierte Heimathäfen legen die Handelsflotte still
   const seaCapacity = homePortStatus(s, nation) === 'blockaded' ? 0 : shipCapacity(n);
@@ -220,7 +240,7 @@ export function plannedProduction(
     for (const [g, q] of Object.entries(def.inputs) as Array<[GoodId, number]>) {
       maxByInput = Math.min(maxByInput, Math.floor(st[g] / q));
     }
-    const maxByLabor = Math.floor((labor + 1e-9) / def.labor);
+    const maxByLabor = def.labor > 0 ? Math.floor((labor + 1e-9) / def.labor) : Infinity;
     const amount = Math.max(0, Math.min(wanted, maxByInput, maxByLabor));
     amounts[b] = amount;
     if (cap === 0) limits[b] = 'keine';
@@ -229,6 +249,7 @@ export function plannedProduction(
     else if (amount === maxByLabor && maxByLabor < wanted) limits[b] = 'arbeit';
     else limits[b] = 'vorgabe';
     labor -= amount * def.labor;
+    labor += amount * (def.laborBonus ?? 0);
     used += amount * def.labor;
     for (const [g, q] of Object.entries(def.inputs) as Array<[GoodId, number]>) st[g] -= q * amount;
     const mult = buildingOutputMult(n, b);

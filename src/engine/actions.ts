@@ -1,5 +1,6 @@
 import {
   BUILDINGS,
+  FOOD_GOODS,
   FORT_MAX,
   GOODS,
   MAX_BUILDING_LEVEL,
@@ -170,6 +171,8 @@ export function upgradeCost(n: Nation, b: BuildingId): Cost {
 
 export function upgradeCheck(n: Nation, b: BuildingId): Result {
   if (n.buildings[b] >= MAX_BUILDING_LEVEL) return fail('Höchste Ausbaustufe erreicht.');
+  const tech = BUILDINGS[b].tech;
+  if (tech && !n.techs.includes(tech)) return fail(`Erfordert die Erfindung „${TECH_BY_ID[tech]?.name ?? tech}“.`);
   const c = upgradeCost(n, b);
   if (!canAfford(n, c)) return fail(missingText(n, c));
   return ok();
@@ -202,14 +205,14 @@ export function buildTrain(s: GameState, nation: number): Result {
 
 // ---------------- Arbeitskräfte ----------------
 
-export const RECRUIT_WORKER: Cost = { goods: { waren: 1 }, money: 25 };
-export const TRAIN_SKILLED: Cost = { goods: { waren: 2 }, money: 90 };
-export const TRAIN_EXPERT: Cost = { goods: { waren: 3, konserven: 1 }, money: 200 };
+export const RECRUIT_WORKER: Cost = { goods: { kleidung: 1, moebel: 1 }, money: 20 };
+export const TRAIN_SKILLED: Cost = { goods: { papier: 1, waren: 1 }, money: 90 };
+export const TRAIN_EXPERT: Cost = { goods: { papier: 2, waren: 2 }, money: 200 };
 export const MIN_RURAL = 8;
 
 export function recruitWorkerCheck(n: Nation): Result {
   if (n.rural <= MIN_RURAL) return fail('Die Landbevölkerung ist zu klein.');
-  if (n.stock.getreide + n.stock.vieh + n.stock.konserven < 1) return fail('Es fehlt Nahrung (1 Getreide, Vieh oder Konserve).');
+  if (FOOD_GOODS.reduce((a, g) => a + n.stock[g], 0) < 1) return fail('Es fehlt Nahrung (1 Einheit Getreide, Vieh, Obst, Fisch oder Konserven).');
   if (!canAfford(n, RECRUIT_WORKER)) return fail(missingText(n, RECRUIT_WORKER));
   return ok();
 }
@@ -219,9 +222,8 @@ export function recruitWorker(s: GameState, nation: number): Result {
   const check = recruitWorkerCheck(n);
   if (!check.ok) return check;
   pay(n, RECRUIT_WORKER);
-  if (n.stock.getreide > 0) n.stock.getreide--;
-  else if (n.stock.vieh > 0) n.stock.vieh--;
-  else n.stock.konserven--;
+  const food = FOOD_GOODS.find((g) => n.stock[g] > 0)!;
+  n.stock[food]--;
   n.rural--;
   n.workers++;
   return ok('Ein neuer Arbeiter zieht in die Hauptstadt.');

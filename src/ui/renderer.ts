@@ -9,6 +9,10 @@ import { alpha, mix, seasonOf, seeded, shade, terrainColor, TERRAIN_HEIGHT, type
 import {
   drawCapital,
   drawCompass,
+  drawCottonField,
+  drawFishGround,
+  drawGems,
+  drawOrchard,
   drawDepot,
   drawImprovement,
   drawOilSeep,
@@ -691,7 +695,9 @@ export class MapRenderer {
       const t = s.tiles[i];
       if (t.terrain === 'wasser' || towns.has(i)) continue;
       const [cx, cy] = this.center(s, i);
-      drawTerrainDetail(ctx, i, t.terrain, cx, cy, season);
+      if (t.crop === 'obst') drawOrchard(ctx, i, cx, cy, season);
+      else if (t.crop === 'baumwolle') drawCottonField(ctx, i, cx, cy, season);
+      else drawTerrainDetail(ctx, i, t.terrain, cx, cy, season);
     }
 
     // Feines Sechseckraster zur Orientierung
@@ -789,17 +795,22 @@ export class MapRenderer {
     for (let i = 0; i < s.tiles.length; i++) {
       const t = s.tiles[i];
       if (t.province < 0 || t.level <= 0) continue;
-      const cat = t.gold ? 'bergbau' : TERRAINS[t.terrain].category;
+      const cat = t.gold || t.gems ? 'bergbau' : TERRAINS[t.terrain].category;
       if (!cat) continue;
       const [cx, cy] = this.center(s, i);
-      drawImprovement(ctx, i, cat, t.level, cx, cy, t.gold);
+      drawImprovement(ctx, i, cat, t.level, cx, cy, t.gold || !!t.gems);
     }
 
-    // Bodenschätze, Bohrtürme, Depots und Häfen
+    // Bodenschätze, Fischgründe, Bohrtürme, Depots und Häfen
     for (let i = 0; i < s.tiles.length; i++) {
       const t = s.tiles[i];
+      if (t.fish) {
+        const [fx, fy] = this.center(s, i);
+        drawFishGround(ctx, i, fx, fy);
+      }
       if (t.province < 0) continue;
       const [cx, cy] = this.center(s, i);
+      if (t.gems) drawGems(ctx, cx, cy);
       if (t.well) drawWell(ctx, cx, cy);
       else if (t.oil) drawOilSeep(ctx, cx, cy);
       if (t.rich) drawRichVein(ctx, cx, cy);

@@ -14,16 +14,24 @@ export interface GoodDef {
 export const GOODS: Record<GoodId, GoodDef> = {
   getreide: { id: 'getreide', name: 'Getreide', basePrice: 10, color: '#d8b444', food: true, raw: true },
   vieh: { id: 'vieh', name: 'Vieh', basePrice: 14, color: '#a0603a', food: true, raw: true },
+  obst: { id: 'obst', name: 'Obst', basePrice: 11, color: '#c8483a', food: true, raw: true },
+  fisch: { id: 'fisch', name: 'Fisch', basePrice: 10, color: '#5f87a8', food: true, raw: true },
   holz: { id: 'holz', name: 'Holz', basePrice: 8, color: '#6b8f3a', raw: true },
   kohle: { id: 'kohle', name: 'Kohle', basePrice: 10, color: '#3a3a3a', raw: true },
   erz: { id: 'erz', name: 'Eisenerz', basePrice: 12, color: '#9a5b4a', raw: true },
   wolle: { id: 'wolle', name: 'Wolle', basePrice: 10, color: '#e8e2cf', raw: true },
+  baumwolle: { id: 'baumwolle', name: 'Baumwolle', basePrice: 11, color: '#f4f1ea', raw: true },
+  erdoel: { id: 'erdoel', name: 'Erdöl', basePrice: 30, color: '#2a2622', raw: true },
+  edelsteine: { id: 'edelsteine', name: 'Edelsteine', basePrice: 55, color: '#3aa0a0', raw: true },
   bauholz: { id: 'bauholz', name: 'Bauholz', basePrice: 20, color: '#b8873f', raw: false },
   stahl: { id: 'stahl', name: 'Stahl', basePrice: 42, color: '#7d8b99', raw: false },
   tuch: { id: 'tuch', name: 'Tuch', basePrice: 24, color: '#8c5aa8', raw: false },
+  papier: { id: 'papier', name: 'Papier', basePrice: 22, color: '#efe6cf', raw: false },
+  brennstoff: { id: 'brennstoff', name: 'Brennstoff', basePrice: 26, color: '#b07a2a', raw: false },
   maschinen: { id: 'maschinen', name: 'Maschinen', basePrice: 95, color: '#4a5f73', raw: false },
   waren: { id: 'waren', name: 'Waren', basePrice: 32, color: '#c9603a', raw: false },
-  erdoel: { id: 'erdoel', name: 'Erdöl', basePrice: 30, color: '#2a2622', raw: true },
+  kleidung: { id: 'kleidung', name: 'Kleidung', basePrice: 34, color: '#3f5f8f', raw: false },
+  moebel: { id: 'moebel', name: 'Möbel', basePrice: 36, color: '#8a5a32', raw: false },
   konserven: { id: 'konserven', name: 'Konserven', basePrice: 22, color: '#9aa04a', food: true, raw: false },
   ruestung: { id: 'ruestung', name: 'Rüstungsgüter', basePrice: 58, color: '#5a5f4a', raw: false },
 };
@@ -31,7 +39,11 @@ export const GOODS: Record<GoodId, GoodDef> = {
 export const GOOD_IDS = Object.keys(GOODS) as GoodId[];
 export const RAW_GOODS = GOOD_IDS.filter((g) => GOODS[g].raw);
 /** Reihenfolge, in der Arbeiter essen (Konserven zuletzt – sie sind Heeresproviant) */
-export const FOOD_GOODS: GoodId[] = ['getreide', 'vieh', 'konserven'];
+export const FOOD_GOODS: GoodId[] = ['getreide', 'vieh', 'obst', 'fisch', 'konserven'];
+/** Frische Nahrung (alles außer Konserven) */
+export const FRESH_FOOD: GoodId[] = ['getreide', 'vieh', 'obst', 'fisch'];
+/** Fang je Fischgrund und Runde (mit Dampfschifffahrt +1) */
+export const FISH_YIELD = 2;
 
 export type TechCategory = 'agrar' | 'forst' | 'bergbau';
 
@@ -66,9 +78,27 @@ export interface BuildingDef {
   labor: number;
   capPerLevel: number;
   description: string;
+  /** Arbeitskraft, die je verarbeiteter Einheit hinzukommt (Kraftwerk) */
+  laborBonus?: number;
+  /** Erfindung, die für den Bau nötig ist */
+  tech?: string;
+  /** Stufe zu Spielbeginn (Standard 1) */
+  startLevel?: number;
 }
 
 export const BUILDINGS: Record<BuildingId, BuildingDef> = {
+  kraftwerk: {
+    id: 'kraftwerk',
+    name: 'Elektrizitätswerk',
+    inputs: { brennstoff: 1 },
+    outputs: {},
+    labor: 0,
+    laborBonus: 3,
+    capPerLevel: 2,
+    tech: 'elektrizitaet',
+    startLevel: 0,
+    description: 'Verbrennt Brennstoff aus dem Lager und treibt Maschinen an: jede Einheit liefert 3 zusätzliche Arbeitskraft.',
+  },
   saegewerk: {
     id: 'saegewerk',
     name: 'Sägewerk',
@@ -96,6 +126,36 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     capPerLevel: 3,
     description: 'Webt Wolle zu Tuch für Uniformen und Waren.',
   },
+  spinnerei: {
+    id: 'spinnerei',
+    name: 'Baumwollspinnerei',
+    inputs: { baumwolle: 1 },
+    outputs: { tuch: 1 },
+    labor: 1,
+    capPerLevel: 3,
+    startLevel: 0,
+    description: 'Spinnt und webt Baumwolle zu Tuch – eine zweite Quelle neben der Wolle.',
+  },
+  papiermuehle: {
+    id: 'papiermuehle',
+    name: 'Papiermühle',
+    inputs: { holz: 1 },
+    outputs: { papier: 1 },
+    labor: 1,
+    capPerLevel: 2,
+    description: 'Stellt Papier her – für die Ausbildung von Fachkräften, Vermessung und Planung.',
+  },
+  raffinerie: {
+    id: 'raffinerie',
+    name: 'Raffinerie',
+    inputs: { erdoel: 1 },
+    outputs: { brennstoff: 2 },
+    labor: 1,
+    capPerLevel: 2,
+    tech: 'oelbohrung',
+    startLevel: 0,
+    description: 'Destilliert Erdöl zu Brennstoff für Elektrizitätswerke und den Export.',
+  },
   maschinenfabrik: {
     id: 'maschinenfabrik',
     name: 'Maschinenfabrik',
@@ -114,6 +174,15 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     capPerLevel: 2,
     description: 'Verarbeitet Getreide und Vieh zu haltbaren Konserven – nahrhafter Proviant für Arbeiter und Heer.',
   },
+  kleiderfabrik: {
+    id: 'kleiderfabrik',
+    name: 'Kleiderfabrik',
+    inputs: { tuch: 1 },
+    outputs: { kleidung: 1 },
+    labor: 1,
+    capPerLevel: 2,
+    description: 'Näht Kleidung. Jeder neue Arbeiter braucht Kleidung und Möbel.',
+  },
   manufaktur: {
     id: 'manufaktur',
     name: 'Warenmanufaktur',
@@ -122,6 +191,15 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
     labor: 1,
     capPerLevel: 3,
     description: 'Fertigt Konsumgüter. Waren locken neue Arbeiter an, bilden Fachkräfte aus und sind ein begehrtes Exportgut.',
+  },
+  moebelfabrik: {
+    id: 'moebelfabrik',
+    name: 'Möbeltischlerei',
+    inputs: { bauholz: 1 },
+    outputs: { moebel: 1 },
+    labor: 1,
+    capPerLevel: 2,
+    description: 'Fertigt Möbel für die Wohnungen neuer Arbeiter und für den Export.',
   },
   waffenfabrik: {
     id: 'waffenfabrik',
@@ -225,8 +303,8 @@ export interface CivDef {
 
 /** Fachkolonnen, die auf der Karte arbeiten. */
 export const CIVILIANS: Record<CivType, CivDef> = {
-  vermesser: { id: 'vermesser', name: 'Landvermesser', short: 'Vermesser', cost: { waren: 1 }, money: 80, description: 'Erkundet Hügel, Gebirge, Steppen und Sümpfe nach verborgenen Bodenschätzen (Gold, Erdöl, reiche Adern).' },
-  pioniere: { id: 'pioniere', name: 'Pionierkolonne', short: 'Pioniere', cost: { maschinen: 1, waren: 1 }, money: 150, description: 'Verlegt Bahnstrecken und baut Depots und Häfen, die die Rohstoffe der Umgebung einsammeln.' },
+  vermesser: { id: 'vermesser', name: 'Landvermesser', short: 'Vermesser', cost: { papier: 1 }, money: 80, description: 'Erkundet Hügel, Gebirge, Steppen und Sümpfe nach verborgenen Bodenschätzen (Gold, Edelsteine, Erdöl, reiche Adern).' },
+  pioniere: { id: 'pioniere', name: 'Pionierkolonne', short: 'Pioniere', cost: { maschinen: 1, papier: 1 }, money: 150, description: 'Verlegt Bahnstrecken und baut Depots und Häfen, die die Rohstoffe der Umgebung einsammeln.' },
   agrar: { id: 'agrar', name: 'Agrarkolonne', short: 'Agrar', cost: { waren: 1 }, money: 100, description: 'Baut Acker-, Weide- und Steppenland aus und legt mit Melioration Sümpfe trocken.' },
   forst: { id: 'forst', name: 'Forstkolonne', short: 'Forst', cost: { waren: 1 }, money: 100, description: 'Erschließt Wälder für mehr Holz.' },
   bergbau: { id: 'bergbau', name: 'Bergbaukolonne', short: 'Bergbau', cost: { maschinen: 1, waren: 1 }, money: 120, description: 'Treibt Kohle-, Erz- und Goldminen voran und bohrt nach Erdöl.' },
@@ -326,6 +404,7 @@ export function emptyStock(): Stock {
   return {
     getreide: 0, vieh: 0, holz: 0, kohle: 0, erz: 0, wolle: 0, bauholz: 0, stahl: 0, tuch: 0, maschinen: 0, waren: 0,
     erdoel: 0, konserven: 0, ruestung: 0,
+    obst: 0, baumwolle: 0, fisch: 0, edelsteine: 0, papier: 0, kleidung: 0, moebel: 0, brennstoff: 0,
   };
 }
 

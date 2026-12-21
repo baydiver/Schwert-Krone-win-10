@@ -1,6 +1,6 @@
 import { emptyUnits, TRANSPORT_CAPACITY, unitCount } from '../src/engine/data';
 import { rawProduction, runFinances } from '../src/engine/economy';
-import { deserialize, newGame, serialize } from '../src/engine/game';
+import { deserialize, newGame, SAVE_VERSION, serialize } from '../src/engine/game';
 import { adjacency } from '../src/engine/hex';
 import { capitulate } from '../src/engine/military';
 import {
@@ -100,7 +100,7 @@ describe('Seegebiete', () => {
     delete data.navalBattles;
     for (const t of data.tiles) delete t.sea;
     const loaded = deserialize(JSON.stringify(data));
-    expect(loaded.version).toBe(3);
+    expect(loaded.version).toBe(SAVE_VERSION);
     expect(loaded.seaZones.length).toBe(s.seaZones.length);
     expect(loaded.fleets).toEqual([]);
   });

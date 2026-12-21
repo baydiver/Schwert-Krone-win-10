@@ -1063,3 +1063,130 @@ export function shipFunnels(kind: ShipSprite, x: number, y: number, s: number, f
   if (kind === 'panzer' || kind === 'dampfer') return [[x, deck - 12 * s]];
   return [];
 }
+
+// ---------------------------------------------------------------------------
+// Sonderkulturen, Fischgründe, Edelsteine
+// ---------------------------------------------------------------------------
+
+/** Obstgarten: Reihen kleiner Bäume, im Frühjahr blühend, im Herbst mit Früchten. */
+export function drawOrchard(ctx: Ctx, i: number, cx: number, cy: number, season: Season): void {
+  const r = (k: number) => seeded(i, k + 300);
+  const autumn = season === 'herbst';
+  ctx.save();
+  ctx.translate(cx, cy + 2);
+  ctx.rotate((r(1) - 0.5) * 0.5);
+  // Grasstreifen zwischen den Reihen
+  ctx.fillStyle = autumn ? 'rgba(150,150,60,0.35)' : 'rgba(110,160,60,0.35)';
+  ctx.fillRect(-17, -11, 34, 22);
+  const trees: Array<[number, number]> = [];
+  for (let row = 0; row < 3; row++) for (let col = 0; col < 4; col++) trees.push([-13 + col * 8.5 + (row % 2) * 3, -8 + row * 8]);
+  for (const [x, y] of trees) {
+    shadowEllipse(ctx, x + 1.2, y + 2.4, 3.2, 1.1);
+    ctx.fillStyle = '#5a3a1e';
+    ctx.fillRect(x - 0.6, y - 1, 1.2, 3.2);
+    ctx.fillStyle = autumn ? '#6f8a34' : '#5f9a44';
+    ctx.beginPath();
+    ctx.arc(x, y - 2.2, 3.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = autumn ? '#c8483a' : '#f6e6ee';
+    for (let k = 0; k < 3; k++) {
+      ctx.beginPath();
+      ctx.arc(x + (r(k + x) - 0.5) * 4, y - 2.5 + (r(k + y + 7) - 0.5) * 3.6, autumn ? 0.9 : 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+/** Baumwollfeld: grüne Stauden, im Herbst mit weißen Kapseln. */
+export function drawCottonField(ctx: Ctx, i: number, cx: number, cy: number, season: Season): void {
+  const r = (k: number) => seeded(i, k + 340);
+  const autumn = season === 'herbst';
+  ctx.save();
+  ctx.translate(cx, cy + 2);
+  ctx.rotate((r(1) - 0.5) * 0.6);
+  ctx.fillStyle = autumn ? 'rgba(170,150,90,0.5)' : 'rgba(140,150,80,0.45)';
+  ctx.fillRect(-17, -10, 34, 20);
+  ctx.strokeStyle = autumn ? 'rgba(110,90,40,0.6)' : 'rgba(80,100,40,0.6)';
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  for (let row = -8; row <= 8; row += 4) {
+    ctx.moveTo(-16, row);
+    ctx.lineTo(16, row);
+  }
+  ctx.stroke();
+  for (let row = -8; row <= 8; row += 4) {
+    for (let x = -14; x <= 14; x += 4) {
+      const jx = x + (r(x * 3 + row) - 0.5) * 1.5;
+      ctx.fillStyle = autumn ? '#6a7a3a' : '#5f8a3a';
+      ctx.beginPath();
+      ctx.arc(jx, row - 0.6, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+      if (autumn || r(x + row * 5) < 0.25) {
+        ctx.fillStyle = '#fbfaf2';
+        ctx.beginPath();
+        ctx.arc(jx + 0.4, row - 1.4, autumn ? 1.1 : 0.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+/** Fischgrund: Fischschwarm und Wellenringe auf dem Wasser. */
+export function drawFishGround(ctx: Ctx, i: number, cx: number, cy: number): void {
+  const r = (k: number) => seeded(i, k + 380);
+  ctx.strokeStyle = 'rgba(235,245,250,0.55)';
+  ctx.lineWidth = 0.9;
+  for (let k = 0; k < 2; k++) {
+    const x = cx + (r(k) - 0.5) * 18;
+    const y = cy + (r(k + 3) - 0.5) * 12;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 4 + k * 2.5, 1.6 + k, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  for (let k = 0; k < 3; k++) {
+    const x = cx + (r(k + 6) - 0.5) * 20;
+    const y = cy + (r(k + 9) - 0.5) * 14;
+    const d = r(k + 12) < 0.5 ? 1 : -1;
+    ctx.fillStyle = 'rgba(30,60,85,0.55)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 3.2, 1.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x - 3 * d, y);
+    ctx.lineTo(x - 5 * d, y - 1.4);
+    ctx.lineTo(x - 5 * d, y + 1.4);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+/** Erkundete Edelsteine: funkelnder Kristall. */
+export function drawGems(ctx: Ctx, cx: number, cy: number): void {
+  const x = cx + 10;
+  const y = cy + 6;
+  ctx.fillStyle = '#3aa0a0';
+  ctx.strokeStyle = '#0f4a4a';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(x - 3.5, y - 2);
+  ctx.lineTo(x - 1.5, y - 4.5);
+  ctx.lineTo(x + 1.5, y - 4.5);
+  ctx.lineTo(x + 3.5, y - 2);
+  ctx.lineTo(x, y + 3.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(220,255,250,0.9)';
+  ctx.beginPath();
+  ctx.moveTo(x - 3.5, y - 2);
+  ctx.lineTo(x + 3.5, y - 2);
+  ctx.moveTo(x - 1.2, y - 3.8);
+  ctx.lineTo(x - 2, y - 2.4);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.beginPath();
+  ctx.arc(x + 4.5, y - 5, 0.9, 0, Math.PI * 2);
+  ctx.fill();
+}

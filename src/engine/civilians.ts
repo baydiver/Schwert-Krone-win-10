@@ -346,6 +346,10 @@ export function revealDeposit(s: GameState, tile: number): string | null {
     t.oil = true;
     return 'Erdöl';
   }
+  if (d === 'edelstein') {
+    t.gems = true;
+    return 'Edelsteine';
+  }
   t.rich = true;
   return 'eine reiche Ader';
 }

@@ -1,4 +1,12 @@
 export type GoodId =
+  | 'obst'
+  | 'baumwolle'
+  | 'fisch'
+  | 'edelsteine'
+  | 'papier'
+  | 'kleidung'
+  | 'moebel'
+  | 'brennstoff'
   | 'getreide'
   | 'vieh'
   | 'holz'
@@ -16,13 +24,26 @@ export type GoodId =
 
 export type TerrainId = 'wasser' | 'acker' | 'weide' | 'steppe' | 'wald' | 'huegel' | 'gebirge' | 'sumpf';
 
-export type BuildingId = 'saegewerk' | 'stahlwerk' | 'weberei' | 'konservenfabrik' | 'maschinenfabrik' | 'manufaktur' | 'waffenfabrik';
+export type BuildingId =
+  | 'kraftwerk'
+  | 'saegewerk'
+  | 'stahlwerk'
+  | 'weberei'
+  | 'spinnerei'
+  | 'papiermuehle'
+  | 'raffinerie'
+  | 'konservenfabrik'
+  | 'maschinenfabrik'
+  | 'manufaktur'
+  | 'kleiderfabrik'
+  | 'moebelfabrik'
+  | 'waffenfabrik';
 
 export type CivType = 'vermesser' | 'pioniere' | 'agrar' | 'forst' | 'bergbau';
 
 export type JobKind = 'erkunden' | 'ausbau' | 'trockenlegen' | 'bahn' | 'depot' | 'hafen';
 
-export type Deposit = 'gold' | 'oel' | 'reich';
+export type Deposit = 'gold' | 'oel' | 'reich' | 'edelstein';
 
 export type UnitType = 'inf' | 'kav' | 'art';
 
@@ -56,6 +77,12 @@ export interface Tile {
   well?: boolean;
   /** Reiche Ader: +1 Ertrag */
   rich?: boolean;
+  /** Erkundete Edelsteine (statt des Grundrohstoffs) */
+  gems?: boolean;
+  /** Sonderkultur: Obstgärten auf Ackerland, Baumwolle in der Steppe */
+  crop?: 'obst' | 'baumwolle';
+  /** Fischgründe (Meeresfeld vor der Küste, über Häfen befischt) */
+  fish?: boolean;
   /** Sammelstelle des Verkehrsnetzes */
   structure?: 'depot' | 'hafen';
   /** Seegebiet eines Wasserfeldes (offenes Meer); fehlt bei Binnenseen */

@@ -59,10 +59,10 @@ Die fertigen `.exe`-Dateien liegen danach im Ordner `release\`. Zum direkten Sta
 
 | Bereich | Was du tust |
 | --- | --- |
-| **Rohstoffe** | Ackerland → Getreide, Steppe → Vieh, Weide → Wolle, Wald → Holz, Hügel → Kohle, Gebirge → Eisenerz. Landvermesser finden verborgene Schätze (Gold, Erdöl, reiche Adern). Flussauen bringen +1 Ertrag bei Landwirtschaft. |
+| **Rohstoffe** | Ackerland → Getreide (Obstgärten → Obst), Steppe → Vieh (Baumwollfelder → Baumwolle), Weide → Wolle, Wald → Holz, Hügel → Kohle, Gebirge → Eisenerz, Fischgründe → Fisch. Landvermesser finden verborgene Schätze (Gold, Edelsteine, Erdöl, reiche Adern). Flussauen bringen +1 Ertrag bei Landwirtschaft. |
 | **Kolonnen** | Pioniere bauen Bahnstrecken, Depots und Häfen; Agrar-, Forst- und Bergbaukolonnen bauen Felder aus, legen Sümpfe trocken und bohren nach Öl. |
 | **Anbindung** | Nur Felder an Hauptstadt, Depots (am Bahnnetz) oder Häfen liefern Rohstoffe; Transportkapazität und Schiffsraum begrenzen die Menge. |
-| **Industrie** | Sägewerk, Stahlwerk, Weberei, Konservenfabrik, Maschinenfabrik, Warenmanufaktur und Waffenfabrik veredeln Rohstoffe. Arbeiter, Facharbeiter und Meister müssen ernährt werden. |
+| **Industrie** | 13 Betriebe: Sägewerk, Stahlwerk, Weberei, Baumwollspinnerei, Papiermühle, Raffinerie, Konservenfabrik, Maschinenfabrik, Kleiderfabrik, Warenmanufaktur, Möbeltischlerei, Waffenfabrik und Elektrizitätswerk. Neue Arbeiter brauchen Kleidung und Möbel, Ausbildung braucht Papier; Arbeiter, Facharbeiter und Meister müssen ernährt werden. |
 | **Handel** | Erst mit den anderen Großmächten (Handelspartner bevorzugt, Embargos, Subventionen), dann mit dem Weltmarkt. Die eigene Handelsflotte erweitert den Laderaum. |
 | **Erfindungen** | 22 Patente vom Fruchtwechsel bis zum Schlachtschiff, die Ausbaustufen, Betriebe sowie Einheiten- und Schiffsgenerationen freischalten. |
 | **Diplomatie** | Geschenke, Gesandtschaften und Botschaften, Handelsabkommen, Nichtangriffspakte, Bündnisse, Krieg und Frieden; Einfluss auf Kleinstaaten bis zum Anschluss. |

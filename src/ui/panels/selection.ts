@@ -16,6 +16,7 @@ import {
   provincePrice,
   tileCategory,
   tileOwner,
+  tileTerrainName,
   tileYield,
   unitName,
 } from '../../engine/world';
@@ -65,7 +66,7 @@ export function renderSelection(app: App): HTMLElement {
   const isCapital = owner >= 0 && s.nations[owner].capitalTile === tile;
 
   // ---------- Feld ----------
-  const fieldSection = section(isCapital ? `${s.nations[owner].capitalName} – Hauptstadt` : TERRAINS[t.terrain].name);
+  const fieldSection = section(isCapital ? `${s.nations[owner].capitalName} – Hauptstadt` : tileTerrainName(s, tile));
   const y = tileYield(s, tile);
   if (isCapital) {
     fieldSection.append(h('p', { class: 'muted' }, 'Die Hauptstadt ist Sitz der Industrie und Knotenpunkt des Schienennetzes. Ihr direktes Umland ist immer angebunden.'));

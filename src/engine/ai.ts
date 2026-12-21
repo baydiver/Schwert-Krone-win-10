@@ -23,7 +23,7 @@ import {
   upgradeCost,
   fortCost,
 } from './actions';
-import { BUILDINGS, BUILDING_IDS, CIV_TYPES, GOODS, GOOD_IDS, LEGATION_COST, MINOR_LEGATION_COST, SHIPS, TECHS, unitCount, yearOf } from './data';
+import { BUILDINGS, BUILDING_IDS, CIV_TYPES, FRESH_FOOD, GOODS, GOOD_IDS, LEGATION_COST, MINOR_LEGATION_COST, SHIPS, TECHS, unitCount, yearOf } from './data';
 import { civiliansOf, civilianCost, jobOptions, orderJob, railPlan, recruitCivilian, recruitCivilianCheck } from './civilians';
 import {
   aiAccepts,
@@ -56,7 +56,7 @@ import {
   zonePath,
 } from './naval';
 import type { Rng } from './rng';
-import type { Civilian, CivType, GameState, GoodId, JobKind, Nation, ProposalType, Stock, TreatyType, Units } from './types';
+import type { BuildingId, Civilian, CivType, GameState, GoodId, JobKind, Nation, ProposalType, Stock, TreatyType, Units } from './types';
 import {
   armyAttack,
   availableUnits,
@@ -191,7 +191,7 @@ function tileValue(s: GameState, tile: number, foodShort: boolean): number {
 
 function foodBalance(s: GameState, n: Nation): number {
   const raw = rawProduction(s, n.id);
-  return (raw.delivered.getreide ?? 0) + (raw.delivered.vieh ?? 0) - foodNeed(n);
+  return FRESH_FOOD.reduce((a, g) => a + (raw.delivered[g] ?? 0), 0) - foodNeed(n);
 }
 
 const SURVEYABLE = new Set(['huegel', 'gebirge', 'steppe', 'sumpf']);
@@ -408,6 +408,12 @@ function projectedStock(s: GameState, n: Nation): Stock {
 }
 
 const VALUE_WEIGHT: Record<string, number> = {
+  kraftwerk: 1.6,
+  papiermuehle: 1.0,
+  spinnerei: 1.15,
+  raffinerie: 1.2,
+  kleiderfabrik: 1.1,
+  moebelfabrik: 1.1,
   konservenfabrik: 1.1,
   waffenfabrik: 1.2,
   maschinenfabrik: 1.4,
@@ -416,6 +422,14 @@ const VALUE_WEIGHT: Record<string, number> = {
   weberei: 1,
   saegewerk: 1.05,
 };
+
+/** Stapeln sich die Erzeugnisse eines Betriebs bereits im Lager? */
+function overstocked(n: Nation, b: BuildingId): boolean {
+  const outs = Object.keys(BUILDINGS[b].outputs) as GoodId[];
+  if (!outs.length) return false;
+  const limit = 20 + buildingCapacity(n, b) * 4;
+  return outs.every((g) => n.stock[g] > limit);
+}
 
 /** Einkaufsliste der KI für diese Runde (wird von aiTrade ausgewertet). */
 const shopping = new Map<number, Partial<Stock>>();
@@ -432,11 +446,12 @@ function aiIndustry(s: GameState, n: Nation): void {
   // Arbeitskräfte, wenn Betriebe an fehlender Arbeit scheitern
   const recruit = (max: number) => {
     for (let i = 0; i < max; i++) {
-      const fb = foodBalance(s, n) + n.stock.getreide + n.stock.vieh;
+      const fb = foodBalance(s, n) + FRESH_FOOD.reduce((a, g) => a + n.stock[g], 0);
       if (fb < 2 && !rich) break;
       if (n.treasury < res * 0.6) break;
       if (!recruitWorkerCheck(n).ok) {
-        if (n.stock.waren < 1) list.waren = (list.waren ?? 0) + 2;
+        if (n.stock.kleidung < 1) list.kleidung = (list.kleidung ?? 0) + 2;
+        if (n.stock.moebel < 1) list.moebel = (list.moebel ?? 0) + 2;
         break;
       }
       recruitWorker(s, n.id);
@@ -444,10 +459,10 @@ function aiIndustry(s: GameState, n: Nation): void {
   };
   if (BUILDING_IDS.some((b) => plan.limits[b] === 'arbeit')) {
     recruit(rich ? 3 : 2);
-    if (n.stock.waren >= 3 && n.treasury > res + 250 && n.skilled < n.workers * 0.7 && trainSkilledCheck(n).ok) {
+    if (n.stock.waren >= 2 && n.stock.papier >= 2 && n.treasury > res + 250 && n.skilled < n.workers * 0.7 && trainSkilledCheck(n).ok) {
       trainSkilled(s, n.id);
     }
-    if (n.skilled >= 2 && n.stock.waren >= 5 && n.treasury > res + 400 && trainExpertCheck(n).ok) {
+    if (n.skilled >= 2 && n.stock.waren >= 4 && n.stock.papier >= 3 && n.treasury > res + 400 && trainExpertCheck(n).ok) {
       trainExpert(s, n.id);
     }
     st = projectedStock(s, n);
@@ -455,14 +470,14 @@ function aiIndustry(s: GameState, n: Nation): void {
   }
 
   // Engpassanalyse: Betrieb mit dem größten Rohstoffpolster erweitern
-  const candidates = BUILDING_IDS.map((b) => {
+  const candidates = BUILDING_IDS.filter((b) => !BUILDINGS[b].tech || n.techs.includes(BUILDINGS[b].tech!)).map((b) => {
     const def = BUILDINGS[b];
     const cap = Math.max(1, buildingCapacity(n, b));
     let ratio = Infinity;
     for (const [g, q] of Object.entries(def.inputs) as Array<[GoodId, number]>) ratio = Math.min(ratio, st[g] / (q * cap));
     return { b, score: ratio * VALUE_WEIGHT[b], ratio };
   })
-    .filter((c) => c.ratio >= 1.2)
+    .filter((c) => c.ratio >= 1.2 && !overstocked(n, c.b))
     .sort((a, b) => b.score - a.score);
   let done = 0;
   for (const c of candidates) {
@@ -483,6 +498,12 @@ function aiIndustry(s: GameState, n: Nation): void {
     if (free < BUILDINGS[c.b].labor * BUILDINGS[c.b].capPerLevel) recruit(2);
   }
   reserveMaterials(s, n, list);
+  // Konsumgüter nicht auf Halde produzieren
+  for (const b of ['kleiderfabrik', 'moebelfabrik', 'papiermuehle'] as const) {
+    if (overstocked(n, b)) n.production[b] = Math.min(n.production[b] < 0 ? buildingCapacity(n, b) : n.production[b], 1);
+  }
+  // Papier für Ausbildung und Kolonnen: notfalls Holz zukaufen
+  if (n.stock.papier < 4 && buildingCapacity(n, 'papiermuehle') > 0) list.holz = (list.holz ?? 0) + buildingCapacity(n, 'papiermuehle');
 }
 
 /**
@@ -518,7 +539,7 @@ function reserveMaterials(s: GameState, n: Nation, list: Partial<Stock>): void {
     for (const [g, q] of Object.entries(def.inputs) as Array<[GoodId, number]>) st[g] -= q * amount;
     for (const [g, q] of Object.entries(def.outputs) as Array<[GoodId, number]>) st[g] += q * amount * buildingOutputMult(n, b);
   }
-  for (const b of ['waffenfabrik', 'maschinenfabrik', 'manufaktur'] as const) {
+  for (const b of ['waffenfabrik', 'maschinenfabrik', 'manufaktur', 'moebelfabrik', 'kleiderfabrik'] as const) {
     const def = BUILDINGS[b];
     let allowed = buildingCapacity(n, b);
     for (const [g, q] of Object.entries(def.inputs) as Array<[GoodId, number]>) {
@@ -545,16 +566,24 @@ function aiTrade(s: GameState, n: Nation): void {
   const keep: Stock = {
     getreide: foodNeed(n) * 2 + buildingCapacity(n, 'konservenfabrik'),
     vieh: 4 + buildingCapacity(n, 'konservenfabrik'),
-    holz: buildingCapacity(n, 'saegewerk'),
+    obst: 2,
+    fisch: 2,
+    holz: buildingCapacity(n, 'saegewerk') + buildingCapacity(n, 'papiermuehle'),
     kohle: buildingCapacity(n, 'stahlwerk'),
     erz: buildingCapacity(n, 'stahlwerk'),
     wolle: buildingCapacity(n, 'weberei'),
+    baumwolle: buildingCapacity(n, 'spinnerei'),
+    edelsteine: 0,
+    papier: 6,
+    brennstoff: buildingCapacity(n, 'kraftwerk') * 2,
+    kleidung: 5,
+    moebel: 5,
     bauholz: 10,
     stahl: atWar ? 14 : 10,
     tuch: atWar ? 8 : 6,
     maschinen: 4,
     waren: 6,
-    erdoel: 0,
+    erdoel: buildingCapacity(n, 'raffinerie'),
     konserven: rations * 3 + 4,
     ruestung: atWar ? 10 : 5,
   };
@@ -564,12 +593,11 @@ function aiTrade(s: GameState, n: Nation): void {
     if (surplus > 0) n.sell[g] = Math.floor(surplus * (GOODS[g].raw ? 1 : 0.8));
   }
   // Nahrung zukaufen
-  const foodIn = n.stock.getreide + n.stock.vieh + (raw.delivered.getreide ?? 0) + (raw.delivered.vieh ?? 0);
+  const foodIn = FRESH_FOOD.reduce((a, g) => a + n.stock[g] + (raw.delivered[g] ?? 0), 0);
   const need = foodNeed(n) + 2;
   if (foodIn < need) {
-    const g: GoodId = buyPrice(s, 'getreide') <= buyPrice(s, 'vieh') ? 'getreide' : 'vieh';
-    delete n.sell.getreide;
-    delete n.sell.vieh;
+    const g: GoodId = [...FRESH_FOOD].sort((a, b) => buyPrice(s, a) - buyPrice(s, b))[0];
+    for (const f of FRESH_FOOD) delete n.sell[f];
     n.buy[g] = need - foodIn;
   }
   // Einkaufsliste aus der Industrieplanung

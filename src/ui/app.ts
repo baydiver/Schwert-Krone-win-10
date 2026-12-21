@@ -1,13 +1,13 @@
 import { costText } from '../engine/actions';
 import { civiliansOf, jobOptions, orderJob, railPlan } from '../engine/civilians';
-import { CIVILIANS, GOODS, seasonName, TERRAINS, unitCount } from '../engine/data';
+import { CIVILIANS, FISH_YIELD, GOODS, seasonName, unitCount } from '../engine/data';
 import { hexDistance } from '../engine/hex';
 import type { Result } from '../engine/diplomacy';
 import { setCourse, setLanding } from '../engine/naval';
 import { beginTurn, completeTurn, type TurnProgress } from '../engine/turn';
 import { ranking } from '../engine/score';
 import type { GameState, Units } from '../engine/types';
-import { tileOwner, tileYield, nationName, railNetwork } from '../engine/world';
+import { tileOwner, tileTerrainName, tileYield, nationName, railNetwork } from '../engine/world';
 import { fmt, h, signed, clear, raw } from './dom';
 import { miscIcon } from './icons';
 import { closeAllModals, toast } from './modal';
@@ -259,6 +259,7 @@ export class App {
     if (t.terrain === 'wasser') {
       const z = t.sea !== undefined ? s.seaZones[t.sea] : null;
       tip.appendChild(h('b', null, z ? z.name : 'Binnensee'));
+      if (t.fish) tip.appendChild(h('div', null, `Fischgründe · ${FISH_YIELD} Fisch je Runde für einen angrenzenden Hafen`));
       if (z) {
         const owners = [...new Set(s.fleets.filter((f) => f.zone === z.id).map((f) => f.owner))];
         for (const o of owners) {
@@ -275,7 +276,7 @@ export class App {
       tip.appendChild(h('span', { class: 'muted' }, ` · ${nationName(s, owner)}`));
       const y = tileYield(s, tile);
       const isCap = owner >= 0 && s.nations[owner].capitalTile === tile;
-      let line = TERRAINS[t.terrain].name;
+      let line = tileTerrainName(s, tile);
       if (isCap) line = `${s.nations[owner].capitalName} (Hauptstadt)`;
       else if (y) line += ` · ${y.good === 'gold' ? 'Gold' : GOODS[y.good].name} ${y.amount}/Runde`;
       if (t.level > 0) line += ` · Stufe ${t.level}`;

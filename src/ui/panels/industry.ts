@@ -20,7 +20,7 @@ import {
   canAfford,
   missingText,
 } from '../../engine/actions';
-import { BASE_TRADE, BASE_TRANSPORT, BUILDINGS, BUILDING_IDS, CIVILIANS, CIV_TYPES, CIV_UPKEEP, GOODS, MAX_BUILDING_LEVEL } from '../../engine/data';
+import { BASE_TRADE, BASE_TRANSPORT, BUILDINGS, BUILDING_IDS, CIVILIANS, CIV_TYPES, CIV_UPKEEP, FRESH_FOOD, GOODS, MAX_BUILDING_LEVEL } from '../../engine/data';
 import { civiliansOf, civilianCost, recruitCivilian, recruitCivilianCheck } from '../../engine/civilians';
 import { foodNeed, plannedProduction, rationNeed, rawProduction, tradeCapacity, type ProductionLimit } from '../../engine/economy';
 import type { GoodId } from '../../engine/types';
@@ -52,8 +52,8 @@ export function renderIndustry(app: App): HTMLElement {
   // ---------- Arbeitskräfte ----------
   const labor = laborTotal(n);
   const food = foodNeed(n);
-  const foodIn = (raw0.delivered.getreide ?? 0) + (raw0.delivered.vieh ?? 0);
-  const foodStock = n.stock.getreide + n.stock.vieh;
+  const foodIn = FRESH_FOOD.reduce((a, g) => a + (raw0.delivered[g] ?? 0), 0);
+  const foodStock = FRESH_FOOD.reduce((a, g) => a + n.stock[g], 0);
   const ruralCap = Math.round(landTileCount(s, me) * 1.5) + 10;
   const work = section(
     h('span', null, raw(miscIcon('worker', 18), 'ico'), ' Arbeitskräfte'),
@@ -65,7 +65,7 @@ export function renderIndustry(app: App): HTMLElement {
     row('Nahrungsbedarf', `${food} je Runde · Lieferung ${foodIn} · Lager ${foodStock}`),
   );
   if (foodIn + foodStock < food) {
-    work.append(note('Hungersnot droht! Hungernde Arbeiter kehren aufs Land zurück. Baue Acker- und Steppenfelder aus oder kaufe Getreide.', 'bad'));
+    work.append(note('Hungersnot droht! Hungernde Arbeiter kehren aufs Land zurück. Baue Felder aus, befische die Küste oder kaufe Nahrung.', 'bad'));
   } else if (foodIn < food) {
     work.append(note('Die Nahrungslieferung deckt den Bedarf nicht – die Vorräte schrumpfen.', 'warn'));
   }
@@ -129,15 +129,36 @@ export function renderIndustry(app: App): HTMLElement {
 
   // ---------- Betriebe ----------
   const plants = section(h('span', null, raw(miscIcon('factory', 18), 'ico'), ' Betriebe in ', n.capitalName));
+  const unbuilt: HTMLElement[] = [];
   for (const b of BUILDING_IDS) {
     const def = BUILDINGS[b];
+    if (n.buildings[b] === 0) {
+      // Noch nicht gebaute Betriebe kompakt am Ende
+      const inputs = (Object.entries(def.inputs) as Array<[GoodId, number]>).map(([g, q]) => goodChip(g, q));
+      const outs: Array<HTMLElement | string> = (Object.entries(def.outputs) as Array<[GoodId, number]>).map(([g, q]) => goodChip(g, q));
+      if (def.laborBonus) outs.push(h('span', { class: 'chip' }, `+${def.laborBonus} Arbeitskraft`));
+      unbuilt.push(
+        h(
+          'div',
+          { class: 'plant unbuilt' },
+          h('div', { class: 'plant-head' }, h('b', null, def.name), h('span', { class: 'muted' }, 'noch nicht gebaut')),
+          h('div', { class: 'recipe' }, ...inputs, h('span', { class: 'arrow' }, '→'), ...outs),
+          h('p', { class: 'muted small' }, def.description),
+          actionButton('Bauen', upgradeCheck(n, b), () => app.act(upgradeBuilding(s, me, b), false), { cost: upgradeCost(n, b), nation: n, small: true }),
+        ),
+      );
+      continue;
+    }
     const cap = buildingCapacity(n, b);
     const mult = buildingOutputMult(n, b);
     const target = n.production[b] < 0 ? cap : Math.min(cap, n.production[b]);
     const amount = plan.amounts[b];
     const limit = plan.limits[b];
     const inputs = (Object.entries(def.inputs) as Array<[GoodId, number]>).map(([g, q]) => goodChip(g, q));
-    const outputs = (Object.entries(def.outputs) as Array<[GoodId, number]>).map(([g, q]) => goodChip(g, q * mult));
+    const outputs: Array<HTMLElement | string> = (Object.entries(def.outputs) as Array<[GoodId, number]>).map(([g, q]) => goodChip(g, q * mult));
+    if (def.laborBonus) outputs.push(h('span', { class: 'chip' }, `+${def.laborBonus} Arbeitskraft`));
+    const firstOut = Object.keys(def.outputs)[0] as GoodId | undefined;
+    const resultText = firstOut ? `${amount * mult} ${GOODS[firstOut].name}` : `+${amount * (def.laborBonus ?? 0)} Arbeitskraft`;
     const card = h(
       'div',
       { class: 'plant' },
@@ -145,9 +166,9 @@ export function renderIndustry(app: App): HTMLElement {
         'div',
         { class: 'plant-head' },
         h('b', null, def.name),
-        h('span', { class: 'muted' }, `Stufe ${n.buildings[b]} · Kapazität ${cap}/Runde`),
+        h('span', { class: 'muted' }, n.buildings[b] > 0 ? `Stufe ${n.buildings[b]} · Kapazität ${cap}/Runde` : 'noch nicht gebaut'),
       ),
-      h('div', { class: 'recipe' }, ...inputs, h('span', { class: 'arrow' }, '→'), ...outputs, h('span', { class: 'muted' }, ` · ${def.labor} Arbeit je Einheit`)),
+      h('div', { class: 'recipe' }, ...inputs, h('span', { class: 'arrow' }, '→'), ...outputs, h('span', { class: 'muted' }, def.labor ? ` · ${def.labor} Arbeit je Einheit` : ' · ohne Arbeitskräfte')),
       h(
         'div',
         { class: 'plant-prod' },
@@ -171,14 +192,14 @@ export function renderIndustry(app: App): HTMLElement {
         h(
           'span',
           { class: `prod-result ${limit === 'kapazitaet' ? 'ok' : limit === 'vorgabe' ? '' : 'warn'}` },
-          `→ ${amount * mult} ${GOODS[Object.keys(def.outputs)[0] as GoodId].name} (${LIMIT_TEXT[limit]})`,
+          `→ ${resultText} (${LIMIT_TEXT[limit]})`,
         ),
       ),
       h('p', { class: 'muted small' }, def.description),
     );
     if (n.buildings[b] < MAX_BUILDING_LEVEL) {
       card.append(
-        actionButton(`Erweitern auf Stufe ${n.buildings[b] + 1}`, upgradeCheck(n, b), () => app.act(upgradeBuilding(s, me, b), false), {
+        actionButton(n.buildings[b] === 0 ? 'Bauen' : `Erweitern auf Stufe ${n.buildings[b] + 1}`, upgradeCheck(n, b), () => app.act(upgradeBuilding(s, me, b), false), {
           cost: upgradeCost(n, b),
           nation: n,
           small: true,
@@ -189,7 +210,8 @@ export function renderIndustry(app: App): HTMLElement {
     }
     plants.append(card);
   }
-  plants.append(h('p', { class: 'muted small' }, 'Die Betriebe arbeiten in der Reihenfolge Sägewerk → Stahlwerk → Weberei → Maschinenfabrik → Manufaktur. Erzeugnisse stehen den späteren Betrieben in derselben Runde zur Verfügung.'));
+  plants.append(h('p', { class: 'muted small' }, `Die Betriebe arbeiten von oben nach unten; Erzeugnisse stehen den späteren Betrieben in derselben Runde zur Verfügung. Das Elektrizitätswerk verbrennt Brennstoff aus dem Lager und erhöht die Arbeitskraft für alle übrigen Betriebe.`));
+  if (unbuilt.length) plants.append(h('h4', { class: 'sub' }, 'Neue Betriebe'), ...unbuilt);
   root.append(plants);
 
   // ---------- Transport ----------

@@ -73,17 +73,27 @@ export function tileYield(s: GameState, tile: number): { good: GoodId | 'gold'; 
   const rich = t.rich ? 1 : 0;
   if (t.well) return { good: 'erdoel', amount: 2 + t.level + rich };
   if (t.gold) return { good: 'gold', amount: t.level + 1 + rich };
-  const res = TERRAINS[t.terrain].resource;
+  if (t.gems) return { good: 'edelsteine', amount: t.level + 1 + rich };
+  const res = t.crop ?? TERRAINS[t.terrain].resource;
   if (!res) return null;
   // Flussauen sind fruchtbarer
   const riverBonus = t.river && TERRAINS[t.terrain].category === 'agrar' ? 1 : 0;
   return { good: res, amount: t.level + 1 + riverBonus + rich };
 }
 
+/** Bezeichnung eines Feldes einschließlich Sonderkultur. */
+export function tileTerrainName(s: GameState, tile: number): string {
+  const t = s.tiles[tile];
+  if (t.crop === 'obst') return 'Obstgärten';
+  if (t.crop === 'baumwolle') return 'Baumwollfelder';
+  if (t.terrain === 'wasser' && t.fish) return 'Fischgründe';
+  return TERRAINS[t.terrain].name;
+}
+
 /** Ausbaukategorie eines Feldes (welche Kolonne es ausbaut). */
 export function tileCategory(s: GameState, tile: number): TechCategory | null {
   const t = s.tiles[tile];
-  if (t.gold || t.well) return 'bergbau';
+  if (t.gold || t.well || t.gems) return 'bergbau';
   return TERRAINS[t.terrain].category;
 }
 
@@ -263,7 +273,7 @@ export function buildingCapacity(n: Nation, b: BuildingId): number {
 
 export function buildingOutputMult(n: Nation, b: BuildingId): number {
   if (b === 'saegewerk' && hasTech(n, 'dampfsaege')) return 2;
-  if (b === 'weberei' && hasTech(n, 'webstuhl')) return 2;
+  if ((b === 'weberei' || b === 'spinnerei') && hasTech(n, 'webstuhl')) return 2;
   if (b === 'stahlwerk' && hasTech(n, 'bessemer')) return 2;
   return 1;
 }

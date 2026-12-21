@@ -2,6 +2,22 @@ import type { CivType, GoodId, UnitType } from '../engine/types';
 
 /** Eigene, einfache SVG-Symbole (24×24). */
 const GOOD_SVG: Record<GoodId | 'gold', string> = {
+  obst:
+    '<path d="M12 6c-1-2-2-3-4-3" stroke="#5a3a18" stroke-width="1.3" fill="none"/><path d="M12.5 5.5c1.5-2 4-2.5 5.5-1.5-1 2-3.5 2.5-5.5 1.5z" fill="#4f8a3e" stroke="#2c5222" stroke-width=".7"/><path d="M12 7c-2-1.5-7-1.5-7 4.5 0 4 2.6 8.5 5 8.5 1 0 1.4-.5 2-.5s1 .5 2 .5c2.4 0 5-4.5 5-8.5C19 5.5 14 5.5 12 7z" fill="#c8483a" stroke="#6a1e16" stroke-width=".9"/><path d="M8 10c.5-1.5 1.5-2 2.5-2" stroke="#f3b0a4" stroke-width="1.2" fill="none" stroke-linecap="round"/>',
+  baumwolle:
+    '<path d="M12 22v-7" stroke="#5a3a18" stroke-width="1.5"/><path d="M6 15c2 2 4 2 6 0 2 2 4 2 6 0l-2 3H8z" fill="#7a5530" stroke="#3e2a14" stroke-width=".8"/><g fill="#fbfaf4" stroke="#9a9080" stroke-width=".8"><circle cx="9" cy="11" r="3.4"/><circle cx="15" cy="11" r="3.4"/><circle cx="12" cy="7.5" r="3.6"/><circle cx="12" cy="12.5" r="3"/></g>',
+  fisch:
+    '<path d="M3 12c3-5 9-6 13-2l5-4v12l-5-4c-4 4-10 3-13-2z" fill="#5f87a8" stroke="#24405a" stroke-width=".9"/><path d="M8 9c1 1.5 1 4.5 0 6" stroke="#9fc0d8" stroke-width=".9" fill="none"/><circle cx="6" cy="11" r="1" fill="#10202c"/><path d="M11 9.5l2-1M11 14.5l2 1" stroke="#9fc0d8" stroke-width=".8"/>',
+  edelsteine:
+    '<path d="M6 4h12l4 6-10 11L2 10z" fill="#3aa0a0" stroke="#104848" stroke-width=".9"/><path d="M2 10h20M6 4l3 6 3 11 3-11 3-6M9 10l3-6 3 6" stroke="#0f5a5a" stroke-width=".7" fill="none"/><path d="M7 6l2 3" stroke="#bff0ec" stroke-width="1.2" stroke-linecap="round"/>',
+  papier:
+    '<path d="M5 3h10l4 4v14H5z" fill="#f6efdc" stroke="#7a6a48" stroke-width=".9"/><path d="M15 3v4h4" fill="#e2d6b8" stroke="#7a6a48" stroke-width=".9"/><path d="M8 10h8M8 13h8M8 16h6" stroke="#a89670" stroke-width=".9"/>',
+  brennstoff:
+    '<rect x="5" y="6" width="12" height="15" rx="2" fill="#b07a2a" stroke="#4a2e08" stroke-width=".9"/><path d="M5 10h12M5 17h12" stroke="#e0b060" stroke-width="1.2"/><path d="M17 8h2l1 2v3" stroke="#4a2e08" stroke-width="1.2" fill="none"/><path d="M11 2c2 2 2.6 3 1.6 4.3-.3-.9-1-1.3-1.6-1.3-.4 1.1-1.6 1.6-1.6 2.6C8 6.4 9 4 11 2z" fill="#e8642a" stroke="#8a2a08" stroke-width=".6"/>',
+  kleidung:
+    '<path d="M8 3l4 2 4-2 5 4-3 4-2-1v11H8V10l-2 1-3-4z" fill="#3f5f8f" stroke="#1c2c48" stroke-width=".9"/><path d="M12 5v16" stroke="#1c2c48" stroke-width=".7"/><g fill="#d9b44a"><circle cx="12" cy="10" r=".9"/><circle cx="12" cy="13.5" r=".9"/><circle cx="12" cy="17" r=".9"/></g>',
+  moebel:
+    '<path d="M7 3h10v9H7z" fill="#a06a3a" stroke="#4a2e14" stroke-width=".9"/><path d="M5 12h14v3H5z" fill="#8a5a32" stroke="#4a2e14" stroke-width=".9"/><path d="M6 15v6M18 15v6M8 15v4M16 15v4" stroke="#4a2e14" stroke-width="1.6" stroke-linecap="round"/><path d="M9 5h6v5H9z" fill="none" stroke="#d6a36a" stroke-width=".8"/>',
   getreide:
     '<path d="M12 22V6" stroke="#8a6a1c" stroke-width="1.6"/><g fill="#e2bb45" stroke="#8a6a1c" stroke-width=".8"><ellipse cx="9.5" cy="8" rx="2" ry="3.2" transform="rotate(-25 9.5 8)"/><ellipse cx="14.5" cy="8" rx="2" ry="3.2" transform="rotate(25 14.5 8)"/><ellipse cx="9.5" cy="13" rx="2" ry="3.2" transform="rotate(-25 9.5 13)"/><ellipse cx="14.5" cy="13" rx="2" ry="3.2" transform="rotate(25 14.5 13)"/><ellipse cx="12" cy="4" rx="1.8" ry="2.8"/></g>',
   vieh:

@@ -1,4 +1,5 @@
 import {
+  BUILDINGS,
   BUILDING_IDS,
   CIV_TYPES,
   GOODS,
@@ -352,6 +353,9 @@ export function generateWorld(settings: GameSettings): GameState {
     else if ((t.terrain === 'steppe' || t.terrain === 'sumpf' || t.terrain === 'huegel') && r > 0.93) t.deposit = 'oel';
   }
 
+  // Sonderkulturen, Fischgründe, Edelsteine
+  generateSpecials(tiles, width, height, settings.seed, nations.map((n) => n.capitalTile));
+
   // Höhen und Flüsse (eigener Zufallsgenerator, damit der Rest der Welt unverändert bleibt)
   for (const i of land) tiles[i].height = Math.round(eRank.get(i)! * 100) / 100;
   const rivers = generateRivers(tiles, adj, elevation, land, new Rng(settings.seed ^ 0x5f3759df));
@@ -373,6 +377,7 @@ export function generateWorld(settings: GameSettings): GameState {
       if (t.deposit === 'gold') t.gold = true;
       else if (t.deposit === 'oel') t.oil = true;
       else if (t.deposit === 'reich') t.rich = true;
+      else if (t.deposit === 'edelstein') t.gems = true;
       t.deposit = undefined;
     }
   }
@@ -416,7 +421,7 @@ export function generateWorld(settings: GameSettings): GameState {
   }
 
   const state: GameState = {
-    version: 3,
+    version: 4,
     settings,
     turn: 0,
     width,
@@ -467,6 +472,50 @@ export function generateWorld(settings: GameSettings): GameState {
     });
   }
   return state;
+}
+
+/**
+ * Sonderkulturen (Obstgärten, Baumwolle), Fischgründe und verborgene Edelsteine.
+ * Eigener Zufallsgenerator – auch für ältere Spielstände nachträglich anwendbar.
+ */
+export function generateSpecials(tiles: Tile[], width: number, height: number, seed: number, capitalTiles: number[]): void {
+  const adj = adjacency(width, height);
+  const rng = new Rng(seed ^ 0x7a3e11);
+  const n1 = makeNoise(rng, width, height, 3.2);
+  const n2 = makeNoise(rng, width, height, 2.6);
+  const nearCapital = (i: number) => capitalTiles.some((c) => c === i || adj[c].includes(i));
+  const pos = (i: number): [number, number] => {
+    const col = i % width;
+    const row = Math.floor(i / width);
+    return [col + 0.5 * (row & 1), row * 0.866];
+  };
+  const pickTop = (cands: number[], score: (i: number) => number, share: number, crop: 'obst' | 'baumwolle') => {
+    const sorted = cands.filter((i) => !nearCapital(i)).sort((a, b) => score(b) - score(a) || a - b);
+    for (const i of sorted.slice(0, Math.round(sorted.length * share))) tiles[i].crop = crop;
+  };
+  const acker: number[] = [];
+  const steppe: number[] = [];
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i];
+    delete t.crop;
+    if (t.terrain === 'acker') acker.push(i);
+    else if (t.terrain === 'steppe') steppe.push(i);
+  }
+  pickTop(acker, (i) => n1(...pos(i)), 0.22, 'obst');
+  // Baumwolle wächst bevorzugt im Süden
+  pickTop(steppe, (i) => n2(...pos(i)) + (Math.floor(i / width) / height) * 0.35, 0.38, 'baumwolle');
+  for (let i = 0; i < tiles.length; i++) {
+    const t = tiles[i];
+    const r = rng.next();
+    if (t.terrain === 'wasser') {
+      const coastal = adj[i].some((nb) => tiles[nb].terrain !== 'wasser');
+      t.fish = coastal && r < 0.3 ? true : undefined;
+      if (!t.fish) delete t.fish;
+      continue;
+    }
+    if (t.deposit || t.surveyed || capitalTiles.includes(i)) continue;
+    if ((t.terrain === 'gebirge' && r < 0.06) || (t.terrain === 'huegel' && r < 0.025)) t.deposit = 'edelstein';
+  }
 }
 
 /** Flüsse entspringen im Bergland und folgen dem Gefälle bis zum Meer. */
@@ -545,12 +594,15 @@ function createNation(
     waren: 6,
     konserven: 8,
     ruestung: 4,
+    papier: 6,
+    kleidung: 6,
+    moebel: 6,
   });
   if (!isPlayer) for (const g of GOOD_IDS) stock[g] = Math.round(stock[g] * aiBonus);
   const buildings = {} as Record<BuildingId, number>;
   const production = {} as Record<BuildingId, number>;
   for (const b of BUILDING_IDS) {
-    buildings[b] = 1;
+    buildings[b] = BUILDINGS[b].startLevel ?? 1;
     production[b] = -1;
   }
   return {

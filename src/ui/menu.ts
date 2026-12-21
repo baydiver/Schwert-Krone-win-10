@@ -174,7 +174,7 @@ export function showHelp(): void {
     ),
     sec(
       'Rohstoffe und Bodenschätze',
-      'Jedes Feld liefert einen Rohstoff: Ackerland → Getreide, Steppe → Vieh, Weideland → Wolle, Wald → Holz, Hügel → Kohle, Gebirge → Eisenerz. Flussauen bringen +1 Ertrag in der Landwirtschaft. Hügel, Gebirge, Steppen und Sümpfe können verborgene Schätze enthalten – Gold, Erdöl oder reiche Adern –, die erst ein Landvermesser findet.',
+      'Jedes Feld liefert einen Rohstoff: Ackerland → Getreide (Obstgärten → Obst), Steppe → Vieh (Baumwollfelder → Baumwolle), Weideland → Wolle, Wald → Holz, Hügel → Kohle, Gebirge → Eisenerz. Fischgründe vor der Küste liefern Fisch an einen angrenzenden Hafen oder eine Küstenhauptstadt. Flussauen bringen +1 Ertrag in der Landwirtschaft. Hügel, Gebirge, Steppen und Sümpfe können verborgene Schätze enthalten – Gold, Edelsteine, Erdöl oder reiche Adern –, die erst ein Landvermesser findet.',
     ),
     sec(
       'Kolonnen',
@@ -186,8 +186,8 @@ export function showHelp(): void {
     ),
     sec(
       'Industrie und Arbeitskräfte',
-      'Betriebe in der Hauptstadt: Sägewerk (Holz → Bauholz), Stahlwerk (Kohle + Erz → Stahl), Weberei (Wolle → Tuch), Konservenfabrik (Getreide + Vieh → 3 Konserven), Maschinenfabrik (Stahl + Bauholz → Maschinen), Warenmanufaktur (Tuch + Bauholz → 2 Waren) und Waffenfabrik (Stahl + Tuch → Rüstungsgüter). Jede Einheit braucht Arbeitskraft.',
-      'Arbeiter werden mit Waren, Nahrung und Talern aus der Landbevölkerung angeworben; Facharbeiter leisten doppelt, Meister (ab „Polytechnikum“) viermal so viel. Arbeiter essen Getreide, Vieh oder Konserven – fehlt Nahrung, verlassen sie die Stadt.',
+      'Betriebe in der Hauptstadt: Sägewerk (Holz → Bauholz), Stahlwerk (Kohle + Erz → Stahl), Weberei (Wolle → Tuch), Baumwollspinnerei (Baumwolle → Tuch), Papiermühle (Holz → Papier), Raffinerie (Erdöl → 2 Brennstoff, ab „Ölbohrung“), Konservenfabrik (Getreide + Vieh → 3 Konserven), Maschinenfabrik (Stahl + Bauholz → Maschinen), Warenmanufaktur (Tuch + Bauholz → 2 Waren), Kleiderfabrik (Tuch → Kleidung), Möbeltischlerei (Bauholz → Möbel) und Waffenfabrik (Stahl + Tuch → Rüstungsgüter). Das Elektrizitätswerk (ab „Elektrizität“) verbrennt Brennstoff und liefert je Einheit 3 Arbeitskraft.',
+      'Neue Arbeiter brauchen Kleidung, Möbel, Nahrung und Taler; Facharbeiter (doppelte Leistung) und Meister (ab „Polytechnikum“, vierfache Leistung) werden mit Papier und Waren ausgebildet. Landvermesser und Pioniere brauchen Papier. Arbeiter essen Getreide, Vieh, Obst, Fisch oder Konserven – fehlt Nahrung, verlassen sie die Stadt.',
     ),
     sec(
       'Handel',
