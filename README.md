@@ -129,6 +129,17 @@ tests/        Vitest-Tests: Kartengenerator, Regeln, Systeme, Schlachten, KI-Sim
 Die Spiellogik ist deterministisch: Der gesamte Zustand inklusive Zufallsgenerator steckt in einem
 serialisierbaren Objekt. Gleicher Startwert und gleiche Züge ergeben exakt dasselbe Spiel.
 
+## Neue Version veröffentlichen
+
+1. Versionsnummer in `package.json` erhöhen (z. B. `1.1.0`) und in `CHANGELOG.md` einen Abschnitt
+   `## 1.1.0 – <Datum>` mit den Änderungen ergänzen.
+2. Die Änderung per Pull Request nach `main` übernehmen.
+3. Nach dem Merge baut GitHub Actions die Windows-Dateien, legt den Tag `v1.1.0` an und
+   veröffentlicht den Release mit Installer, portabler EXE und dem Changelog-Abschnitt als Beschreibung.
+
+Ist die Version auf `main` unverändert, wird kein Release erstellt. Ein von Hand angelegter Tag `v*`
+erzeugt ebenfalls einen Release.
+
 ## Lizenz
 
 MIT
