@@ -170,7 +170,7 @@ export function showHelp(): void {
     { class: 'help' },
     sec(
       'Ziel des Spiels',
-      'Du lenkst eine Großmacht im Zeitalter der Industrialisierung (ab 1850). Jede Runde ist ein halbes Jahr. Gewinne durch Vorherrschaft (die Hälfte aller Provinzen), durch Eroberung aller rivalisierenden Hauptstädte oder durch das höchste Prestige am Ende der Epoche.',
+      'Du lenkst eine Großmacht im Zeitalter der Industrialisierung (ab 1850). Jede Runde ist ein halbes Jahr. Gewinne durch Vorherrschaft (die Hälfte aller Provinzen), durch Eroberung aller rivalisierenden Hauptstädte, durch eine Zweidrittelmehrheit im Kongress der Nationen (ab 1860 alle zehn Jahre, abschaltbar) oder durch das höchste Prestige am Ende der Epoche.',
     ),
     sec(
       'Rohstoffe und Bodenschätze',
@@ -202,6 +202,10 @@ export function showHelp(): void {
       'Schlachten',
       'Greifst du an oder wirst du angegriffen, kannst du die Schlacht selbst befehligen oder automatisch berechnen lassen (Voreinstellung im Menü). Das Schlachtfeld entsteht aus dem Gelände der Provinz: Wälder, Anhöhen und Ortschaften geben Deckung, Flüsse sind nur an Brücken und Furten passierbar, jede Festungsstufe bringt drei Schanzen.',
       'Wähle eine Einheit, ziehe sie auf ein hell markiertes Feld und greife rot markierte Gegner an. Infanterie feuert zwei Felder weit und stürmt im Nahkampf, Kavallerie greift nach einem Anritt mit Wucht an, Artillerie schießt weit, mindert die Deckung des Ziels, kann aber nicht in derselben Runde ziehen und feuern. Wer neben einem Gegner steht, wird gebunden; Flankenangriffe von mehreren Seiten verstärken den Schaden. Der Angreifer muss alle Verteidiger schlagen, bevor nach zwölf Runden die Dämmerung hereinbricht.',
+    ),
+    sec(
+      'Kongress der Nationen',
+      'Ab 1860 tritt alle zehn Jahre der Kongress zusammen. Zur Wahl stehen die beiden Mächte mit dem höchsten Prestige. Jede Großmacht hat eine Stimme je Provinz (die Hauptstadt zählt dreifach) und wählt nach Beziehungen, Verträgen und militärischer Stärke; jeder Kleinstaat stimmt für die Kandidatin mit dem größten Einfluss. Wer zwei Drittel aller Stimmen erhält, wird zur führenden Macht gewählt und gewinnt. Deine eigene Stimme legst du in der Übersicht fest.',
     ),
     sec(
       'Seestreitkräfte',

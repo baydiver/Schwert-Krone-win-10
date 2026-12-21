@@ -315,6 +315,20 @@ export interface GameSettings {
   playerNation: number;
   difficulty: 0 | 1 | 2;
   maxTurns: number;
+  /** Sieg per Kongress-Abstimmung (Standard: an) */
+  congress?: boolean;
+}
+
+export interface CongressResult {
+  turn: number;
+  candidates: number[];
+  /** Stimmen je Kandidat */
+  votes: Record<number, number>;
+  abstain: number;
+  total: number;
+  needed: number;
+  winner: number | null;
+  ballots: Array<{ voter: string; nation: number; votes: number; for: number; split?: Record<number, number> }>;
 }
 
 export interface GameState {
@@ -345,6 +359,10 @@ export interface GameState {
   seaZones: SeaZone[];
   fleets: Fleet[];
   navalBattles: NavalReport[];
+  /** Ergebnis des letzten Kongresses */
+  congress?: CongressResult;
+  /** Stimme des Spielers beim nächsten Kongress: Kandidat, null = Enthaltung, fehlt = nach Sympathie */
+  playerVote?: number | null;
   rngState: number;
   nextId: number;
   gameOver: { winner: number; reason: string; playerWon: boolean } | null;

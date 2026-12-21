@@ -1,5 +1,6 @@
 import { BUILDING_IDS, DIFFICULTY_NAMES, seasonName, START_YEAR } from '../../engine/data';
 import { ranking } from '../../engine/score';
+import { congressEnabled, nextCongressTurn, tallyCongress } from '../../engine/congress';
 import { militaryStrength } from '../../engine/world';
 import type { App } from '../app';
 import { fmt, h, raw } from '../dom';
@@ -48,6 +49,8 @@ export function renderOverview(app: App): HTMLElement {
 
   root.append(section('Prestige im Verlauf', prestigeChart(app)));
 
+  root.append(congressSection(app));
+
   const endYear = START_YEAR + Math.floor(s.settings.maxTurns / 2);
   root.append(
     section(
@@ -57,10 +60,11 @@ export function renderOverview(app: App): HTMLElement {
         { class: 'hints' },
         h('li', null, h('b', null, 'Vorherrschaft: '), `Kontrolliere mindestens die Hälfte aller Provinzen (${Math.ceil(totalProv / 2)} von ${totalProv}).`),
         h('li', null, h('b', null, 'Eroberung: '), 'Erobere die Hauptstädte aller Rivalen. Eine Nation kapituliert, sobald ihre Hauptstadt fällt.'),
+        congressEnabled(s) ? h('li', null, h('b', null, 'Kongress: '), 'Eine Zweidrittelmehrheit im Kongress der Nationen (ab 1860 alle zehn Jahre).') : null,
         h('li', null, h('b', null, 'Prestige: '), `Wer zum Ende der Epoche (${seasonName(s.settings.maxTurns)}) das höchste Prestige hat, gewinnt.`),
         h('li', null, h('b', null, 'Niederlage: '), 'Fällt deine Hauptstadt, ist das Spiel verloren.'),
       ),
-      h('p', { class: 'muted small' }, 'Prestige entsteht durch Provinzen, Industrie, Erfindungen, Arbeiterschaft, Bahnstrecken, Ausbauten, Heer, Siege und Staatsschatz.'),
+      h('p', { class: 'muted small' }, 'Prestige entsteht durch Provinzen, Industrie, Erfindungen, Arbeiterschaft, Bahnstrecken, Ausbauten, Heer, Flotte, Siege und Staatsschatz.'),
     ),
   );
 
@@ -73,6 +77,59 @@ export function renderOverview(app: App): HTMLElement {
     ),
   );
   return root;
+}
+
+/** Kongress der Nationen: nächster Termin, Prognose, eigene Stimme, letztes Ergebnis. */
+export function congressSection(app: App): HTMLElement {
+  const s = app.state!;
+  const me = s.player;
+  const sec = section('Kongress der Nationen');
+  if (!congressEnabled(s)) {
+    sec.append(h('p', { class: 'muted' }, 'In diesem Spiel gibt es keinen Abstimmungssieg.'));
+    return sec;
+  }
+  const next = nextCongressTurn(s);
+  const t = tallyCongress(s);
+  sec.append(
+    row('Nächste Sitzung', next !== null ? `${seasonName(next)} (in ${next - s.turn} ${next - s.turn === 1 ? 'Runde' : 'Runden'})` : 'keine mehr in dieser Epoche'),
+    row('Kandidaten', h('span', null, ...t.candidates.map((c, i) => h('span', null, i ? ' · ' : '', flag(s.nations[c].color, 12), ` ${s.nations[c].name}`)))),
+  );
+  // Prognose als Balken
+  const bar = h('div', { class: 'vote-bar' });
+  for (const c of t.candidates) bar.append(h('span', { style: `width:${(t.votes[c] / t.total) * 100}%;background:${s.nations[c].color}`, title: `${s.nations[c].name}: ${t.votes[c]}` }));
+  bar.append(h('i', { style: `left:${(t.needed / t.total) * 100}%` }));
+  sec.append(
+    h('div', { class: 'vote-legend small' }, ...t.candidates.map((c) => h('span', null, flag(s.nations[c].color, 10), ` ${t.votes[c]}`)), h('span', { class: 'muted' }, ` · Enthaltung ${t.abstain} · nötig ${t.needed} von ${t.total}`)),
+    bar,
+    h('p', { class: 'muted small' }, 'Prognose, wenn heute abgestimmt würde. Großmächte: eine Stimme je Provinz (Hauptstadt dreifach); Kleinstaaten folgen dem größten Einfluss.'),
+  );
+  if (!t.candidates.includes(me)) {
+    const sel = h(
+      'select',
+      {
+        class: 'select',
+        onchange: (e: Event) => {
+          const v = (e.target as HTMLSelectElement).value;
+          s.playerVote = v === 'auto' ? undefined : v === 'none' ? null : Number(v);
+          app.refresh();
+        },
+      },
+      h('option', { value: 'auto', selected: s.playerVote === undefined }, 'Nach Beziehungen (automatisch)'),
+      ...t.candidates.map((c) => h('option', { value: String(c), selected: s.playerVote === c }, `Für ${s.nations[c].name}`)),
+      h('option', { value: 'none', selected: s.playerVote === null }, 'Enthaltung'),
+    );
+    sec.append(h('div', { class: 'form-row' }, h('label', null, 'Deine Stimme'), sel));
+  } else {
+    sec.append(h('p', { class: 'small' }, 'Du stehst selbst zur Wahl – deine Stimmen gehen an dich.'));
+  }
+  if (s.congress) {
+    const c = s.congress;
+    sec.append(
+      h('h4', { class: 'sub' }, `Letzte Sitzung (${seasonName(c.turn)})`),
+      h('div', { class: 'small' }, c.candidates.map((x) => `${s.nations[x].name} ${c.votes[x]}`).join(' · '), ` · Enthaltung ${c.abstain} · nötig ${c.needed}`),
+    );
+  }
+  return sec;
 }
 
 function prestigeChart(app: App): HTMLElement {

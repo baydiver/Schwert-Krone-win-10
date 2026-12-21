@@ -1612,3 +1612,31 @@ body.in-battle #game {
 .coast-link:hover {
   text-decoration: underline;
 }
+
+/* ---------------- Kongress ---------------- */
+.vote-bar {
+  position: relative;
+  display: flex;
+  height: 12px;
+  background: #e3d6b8;
+  border-radius: 6px;
+  overflow: hidden;
+  margin: 4px 0;
+}
+.vote-bar span {
+  display: block;
+  height: 100%;
+}
+.vote-bar i {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: #2c2418;
+}
+.vote-legend {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}

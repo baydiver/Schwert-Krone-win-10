@@ -40,6 +40,19 @@ export function showTurnReport(app: App, fromTurn: number): void {
       );
     }
   }
+  if (s.congress && s.congress.turn === s.turn) {
+    const c = s.congress;
+    body.append(
+      h('h4', null, 'Kongress der Nationen'),
+      h(
+        'p',
+        { class: `note ${c.winner === null ? 'info' : c.winner === me ? 'good' : 'bad'}` },
+        c.candidates.map((x) => `${s.nations[x].name}: ${c.votes[x]} Stimmen`).join(' · '),
+        ` · Enthaltungen ${c.abstain} · nötig ${c.needed} von ${c.total}. `,
+        c.winner === null ? 'Keine Zweidrittelmehrheit – der Kongress tritt in zehn Jahren wieder zusammen.' : `${s.nations[c.winner].title} ist gewählt.`,
+      ),
+    );
+  }
   const naval = (s.navalBattles ?? []).filter((b) => b.attacker === me || b.defender === me);
   if (naval.length) {
     body.append(h('h4', null, 'Seeschlachten'), ...navalBattleRows(s, naval));

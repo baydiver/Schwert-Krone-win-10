@@ -20,6 +20,8 @@ export function prestige(s: GameState, id: number): number {
   let industry = 0;
   for (const b of BUILDING_IDS) industry += n.buildings[b];
   const army = unitCount(totalUnits(s, id));
+  let fleet = 0;
+  for (const f of s.fleets ?? []) if (f.owner === id) fleet += f.ships.kriegsschiff * 3 + f.ships.transporter;
   return Math.round(
     provinces * 12 +
       industry * 6 +
@@ -28,6 +30,8 @@ export function prestige(s: GameState, id: number): number {
       rails +
       levels * 2 +
       army * 1.5 +
+      fleet +
+      n.merchantShips +
       n.victories * 4 +
       Math.max(0, n.treasury) / 250,
   );

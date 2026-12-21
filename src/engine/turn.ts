@@ -5,6 +5,7 @@ import { driftRelations, updateInfluence } from './diplomacy';
 import { runFinances, runProduction, runTrade, updateMarket, zeroFlows } from './economy';
 import { addLog } from './log';
 import { isContested, prepareOrders, settleAttack, type PendingAttack } from './military';
+import { maybeHoldCongress } from './congress';
 import { cleanupConcessions } from './minors';
 import { resolveFleets } from './naval';
 import { Rng } from './rng';
@@ -99,6 +100,7 @@ export function completeTurn(s: GameState, tp: TurnProgress): void {
     if (n.history.prestige.length > 200) n.history.prestige.shift();
     if (n.history.treasury.length > 200) n.history.treasury.shift();
   }
+  maybeHoldCongress(s);
   checkVictory(s);
   s.rngState = rng.state;
 }

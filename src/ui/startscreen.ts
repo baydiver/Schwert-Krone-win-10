@@ -26,6 +26,7 @@ export function renderStartScreen(root: HTMLElement, cb: StartCallbacks): void {
     playerNation: saved.playerNation ?? 0,
     difficulty: saved.difficulty ?? 1,
     maxTurns: saved.maxTurns ?? 100,
+    congress: saved.congress ?? true,
   };
 
   const preview = h('canvas', { class: 'preview', width: 460, height: 320 }) as HTMLCanvasElement;
@@ -171,6 +172,15 @@ export function renderStartScreen(root: HTMLElement, cb: StartCallbacks): void {
       ] as Array<[number, string]>,
       () => settings.maxTurns,
       (v) => (settings.maxTurns = v),
+    ),
+    choice(
+      'Kongress der Nationen',
+      [
+        [1, 'Mit Abstimmungssieg'],
+        [0, 'Ohne'],
+      ] as Array<[number, string]>,
+      () => (settings.congress === false ? 0 : 1),
+      (v) => (settings.congress = v === 1),
     ),
     h(
       'div',
