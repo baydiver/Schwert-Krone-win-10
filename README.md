@@ -47,7 +47,7 @@ Die fertigen `.exe`-Dateien liegen danach im Ordner `release\`. Zum direkten Sta
 - **Electron 45** (Chromium + Node.js), offiziell unterstützt unter Windows 10 und 11 (x64)
 - Darstellung per HTML5-Canvas mit Hardwarebeschleunigung (DirectX über Chromium/ANGLE), HiDPI-fähig:
   gemalte Karte mit Relief, Jahreszeiten (Frühjahr/Herbst), Flüssen, Küsten und Brandung, sichtbaren Ausbauten,
-  wachsenden Industriestädten, Truppenfiguren, Minikarte und Animationen (Züge, Rauch, Wasser, Wolken, Schlachten –
+  wachsenden Industriestädten, Truppenfiguren, Minikarte, selbst erzeugter Musik und Geräuschen (Web Audio, abschaltbar) und Animationen (Züge, Rauch, Wasser, Wolken, Schlachten –
   über „Animation“ abschaltbar)
 - Keine Abhängigkeit von DirectDraw, 16-Bit-Komponenten, veralteten Laufzeitbibliotheken oder Kompatibilitätsmodi
 - Spielstände werden im Benutzerprofil gespeichert (`%APPDATA%\Dampf und Krone`) und lassen sich als Datei exportieren/importieren

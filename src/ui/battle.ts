@@ -30,6 +30,7 @@ import {
   type TacticalBattle,
 } from '../engine/tactical';
 import type { UnitType, Units } from '../engine/types';
+import { audio } from './audio';
 import { clear, fmt1, h, raw } from './dom';
 import { unitIcon } from './icons';
 import { confirmDialog, showModal } from './modal';
@@ -158,6 +159,7 @@ class BattleView {
     );
     document.body.appendChild(this.root);
     document.body.classList.add('in-battle');
+    audio.setMood('battle');
     // Für automatisierte Oberflächentests
     (window as unknown as { __battle?: BattleView }).__battle = this;
 
@@ -336,6 +338,8 @@ class BattleView {
         if (!e.melee) this.fx.push({ kind: 'flash', t0: fxNow(), dur: 120, x: tx + (ax > tx ? 0.35 : -0.35), y: ty - 0.25, r: 0.2 });
       }
     };
+    if (e.melee) audio.play('clash');
+    else audio.play(a.type === 'art' ? 'cannon' : 'volley');
     if (e.melee) {
       const dur = 620 / sp;
       this.anim = {
@@ -955,6 +959,7 @@ class BattleView {
     const b = this.b;
     const o = battleOutcome(b);
     const humanWon = this.human !== null && b.result?.winner === this.human;
+    if (this.human !== null) audio.play(humanWon ? 'victory' : 'defeat');
     const lostRow = (side: Side) => {
       const S = b.sides[side];
       return h(
@@ -989,6 +994,7 @@ class BattleView {
     window.removeEventListener('resize', this.onResizeBound);
     this.root.remove();
     document.body.classList.remove('in-battle');
+    audio.setMood('map');
     this.opts.onFinish(battleOutcome(this.b));
   }
 }

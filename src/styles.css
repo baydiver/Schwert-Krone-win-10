@@ -1640,3 +1640,16 @@ body.in-battle #game {
   align-items: center;
   flex-wrap: wrap;
 }
+
+/* ---------------- Ton ---------------- */
+.audio-controls {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  align-items: center;
+  margin: 6px 0;
+}
+.audio-controls .volume {
+  width: 100%;
+  accent-color: var(--brass);
+}

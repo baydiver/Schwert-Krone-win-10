@@ -1,6 +1,7 @@
 import type { App } from './app';
 import { h } from './dom';
 import { closeAllModals, confirmDialog, showModal, toast } from './modal';
+import { audio } from './audio';
 import { BATTLE_MODES, battleMode } from './battleflow';
 import { exportToFile, getSetting, importFromFile, loadSlot, saveToSlot, setSetting, slotLabel, slotMeta, SLOTS, type Slot } from './storage';
 
@@ -113,6 +114,7 @@ export function showMenu(app: App): void {
       }),
       ' Rundenbericht nach jeder Runde anzeigen',
     ),
+    audioControls(),
     h(
       'label',
       { class: 'select-row' },
@@ -231,4 +233,46 @@ export function showHelp(): void {
     ),
   );
   showModal('Spielanleitung', body, [{ label: 'Verstanden', primary: true }], { wide: true });
+}
+
+/** Schalter und Regler für Musik und Geräusche. */
+function audioControls(): HTMLElement {
+  const c = audio.config;
+  const slider = (value: number, onInput: (v: number) => void) =>
+    h('input', {
+      type: 'range',
+      min: '0',
+      max: '100',
+      value: String(Math.round(value * 100)),
+      class: 'volume',
+      oninput: (e: Event) => onInput(Number((e.target as HTMLInputElement).value) / 100),
+    });
+  return h(
+    'div',
+    { class: 'audio-controls' },
+    h(
+      'label',
+      { class: 'check' },
+      h('input', { type: 'checkbox', checked: c.music, onchange: (e: Event) => audio.configure({ music: (e.target as HTMLInputElement).checked }) }),
+      ' Musik',
+    ),
+    slider(c.musicVolume, (v) => audio.configure({ musicVolume: v })),
+    h(
+      'label',
+      { class: 'check' },
+      h('input', {
+        type: 'checkbox',
+        checked: c.sfx,
+        onchange: (e: Event) => {
+          audio.configure({ sfx: (e.target as HTMLInputElement).checked });
+          audio.play('click');
+        },
+      }),
+      ' Geräusche',
+    ),
+    slider(c.sfxVolume, (v) => {
+      audio.configure({ sfxVolume: v });
+      audio.play('click');
+    }),
+  );
 }

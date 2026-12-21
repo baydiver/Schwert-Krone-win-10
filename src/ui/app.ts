@@ -24,6 +24,7 @@ import { renderOverview } from './panels/overview';
 import { showMenu, showHelp } from './menu';
 import { showTurnReport, showGameOver } from './report';
 import { runBattles } from './battleflow';
+import { audio } from './audio';
 
 export type TabId = 'auswahl' | 'industrie' | 'handel' | 'militaer' | 'diplomatie' | 'forschung' | 'chronik' | 'uebersicht';
 
@@ -109,6 +110,7 @@ export class App {
     this.renderer.zoom = 1;
     this.renderer.centerOn(this.player.capitalTile);
     this.refresh(true);
+    audio.playMusic('map');
     if (s.gameOver) showGameOver(this);
   }
 
@@ -124,11 +126,13 @@ export class App {
 
   /** Ergebnis einer Aktion anzeigen und die Oberfläche aktualisieren. */
   act(r: Result, mapFull = true): void {
+    audio.play(r.ok ? 'build' : 'error');
     toast(r.msg, r.ok ? 'ok' : 'error');
     if (r.ok) this.refresh(mapFull);
   }
 
   setTab(tab: TabId): void {
+    if (tab !== this.tab) audio.play('click');
     this.scrollMemory.set(this.tab, this.body.scrollTop);
     this.tab = tab;
     this.renderTabs();
@@ -366,6 +370,9 @@ export class App {
             this.renderer.invalidate(true);
             this.refresh(true);
             this.renderer.playBattleEffects();
+            if (s.navalBattles.some((b) => b.attacker === s.player || b.defender === s.player)) audio.play('bell');
+            else audio.play('turn');
+            if (s.gameOver) audio.play(s.gameOver.playerWon ? 'victory' : 'defeat');
             if (s.gameOver) showGameOver(this);
             else if (getSetting('turnReport', true)) showTurnReport(this, fromTurn);
           }, 20);
