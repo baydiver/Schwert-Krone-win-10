@@ -1,10 +1,11 @@
 import { BUILDING_IDS, NEUTRAL_COLOR, TERRAINS, UNIT_TYPES, unitCount } from '../engine/data';
-import { adjacency, hexCorners, pixelToTile, sharedEdge, SQRT3, tileCenter } from '../engine/hex';
+import { adjacency, pixelToTile, SQRT3, tileCenter } from '../engine/hex';
 import { zonePath } from '../engine/naval';
 import type { Fleet, GameState } from '../engine/types';
 import { blockadedZones, connectedTiles, hasTech, homePortTiles, tileBlockaded, tileOwner, tileYield } from '../engine/world';
 import { civImage, goodImage, miscImage } from './icons';
 import { MapEffects } from './render/effects';
+import { mapShapes, type MapShapes } from './render/shapes';
 import { alpha, mix, seasonOf, seeded, shade, terrainColor, TERRAIN_HEIGHT, type Season } from './render/palette';
 import {
   drawCapital,
@@ -34,7 +35,7 @@ export interface RendererCallbacks {
   onRightClick(): void;
 }
 
-const HEX = 26;
+const CELL = 26;
 const DEEP_SEA = '#41709a';
 /** Höchstzahl an Pixeln je zwischengespeicherter Kartenebene */
 const MAX_LAYER_PIXELS = 18_000_000;
@@ -91,7 +92,7 @@ export class MapRenderer {
   private readonly t0 = performance.now();
   private dpr = 1;
   private drag: { x: number; y: number; camX: number; camY: number; moved: boolean; id: number } | null = null;
-  private readonly effects = new MapEffects(HEX);
+  private readonly effects = new MapEffects(CELL);
   private minimap: HTMLCanvasElement | null = null;
   private minimapBase: HTMLCanvasElement | null = null;
   private minimapDirty = true;
@@ -110,8 +111,8 @@ export class MapRenderer {
     });
   }
 
-  get hexSize(): number {
-    return HEX;
+  get cellSize(): number {
+    return CELL;
   }
 
   get animations(): boolean {
@@ -131,7 +132,7 @@ export class MapRenderer {
   worldSize(): [number, number] {
     const s = this.getState();
     if (!s) return [1, 1];
-    return [HEX * SQRT3 * (s.width + 0.5), HEX * 1.5 * (s.height - 1) + HEX * 2];
+    return [CELL * SQRT3 * (s.width + 0.5), CELL * 1.5 * (s.height - 1) + CELL * 2];
   }
 
   resize(): void {
@@ -219,7 +220,7 @@ export class MapRenderer {
   centerOn(tile: number): void {
     const s = this.getState();
     if (!s) return;
-    const [x, y] = tileCenter(tile % s.width, Math.floor(tile / s.width), HEX);
+    const [x, y] = tileCenter(tile % s.width, Math.floor(tile / s.width), CELL);
     this.centerOnWorld(x, y);
   }
 
@@ -254,9 +255,13 @@ export class MapRenderer {
     if (!s) return -1;
     const wx = sx / this.zoom + this.camX;
     const wy = sy / this.zoom + this.camY;
-    const [col, row] = pixelToTile(wx, wy, HEX);
+    const [col, row] = pixelToTile(wx, wy, CELL);
     if (col < 0 || row < 0 || col >= s.width || row >= s.height) return -1;
-    return row * s.width + col;
+    const near = row * s.width + col;
+    // Die gezeichneten Umrisse weichen vom Feldraster ab: maßgeblich ist, was man sieht
+    const shapes = this.shapes(s);
+    if (shapes.contains(near, wx, wy)) return near;
+    return adjacency(s.width, s.height)[near].find((nb) => shapes.contains(nb, wx, wy)) ?? near;
   }
 
   private bindEvents(): void {
@@ -363,18 +368,23 @@ export class MapRenderer {
       b.fillRect(0, 0, w, h);
       const cellW = w / (s.width + 0.5);
       const cellH = h / s.height;
+      const [fullW, fullH] = this.worldSize();
+      const shapes = this.shapes(s);
+      b.save();
+      b.scale(w / fullW, h / fullH);
+      b.lineWidth = 3;
       for (let i = 0; i < s.tiles.length; i++) {
         const t = s.tiles[i];
         if (t.terrain === 'wasser') continue;
-        const col = i % s.width;
-        const row = Math.floor(i / s.width);
-        const x = (col + (row & 1 ? 0.5 : 0)) * cellW;
-        const y = row * cellH;
         const owner = tileOwner(s, i);
         const terr = terrainColor(t.terrain, season);
+        const plot = shapes.tile(i);
         b.fillStyle = owner >= 0 ? mix(terr, s.nations[owner].color, 0.55) : mix(terr, '#9a9284', 0.3);
-        b.fillRect(x, y, cellW + 0.7, cellH + 0.7);
+        b.strokeStyle = b.fillStyle;
+        b.stroke(plot);
+        b.fill(plot);
       }
+      b.restore();
       for (const n of s.nations) {
         if (!n.alive) continue;
         const col = n.capitalTile % s.width;
@@ -477,21 +487,11 @@ export class MapRenderer {
   }
 
   private center(s: GameState, tile: number): [number, number] {
-    return tileCenter(tile % s.width, Math.floor(tile / s.width), HEX);
+    return tileCenter(tile % s.width, Math.floor(tile / s.width), CELL);
   }
 
-  private hexPath(ctx: CanvasRenderingContext2D | Path2D, cx: number, cy: number, size = HEX): void {
-    const pts = hexCorners(cx, cy, size);
-    if (ctx instanceof Path2D) {
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let i = 1; i < 6; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-      ctx.closePath();
-      return;
-    }
-    ctx.beginPath();
-    ctx.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < 6; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-    ctx.closePath();
+  private shapes(s: GameState): MapShapes {
+    return mapShapes(s, CELL);
   }
 
   private newLayer(existing: HTMLCanvasElement | null, scale: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -529,9 +529,9 @@ export class MapRenderer {
     const sm = small.getContext('2d')!;
     sm.imageSmoothingEnabled = true;
     sm.filter = 'blur(2.2px)';
-    const pw = (HEX * SQRT3) / 2;
-    const ph = HEX * 1.5;
-    sm.drawImage(field, 0, 0, fw, s.height, 0, (0.25 * HEX) / 4, (fw * pw) / 4, (s.height * ph) / 4);
+    const pw = (CELL * SQRT3) / 2;
+    const ph = CELL * 1.5;
+    sm.drawImage(field, 0, 0, fw, s.height, 0, (0.25 * CELL) / 4, (fw * pw) / 4, (s.height * ph) / 4);
     return small;
   }
 
@@ -574,32 +574,22 @@ export class MapRenderer {
     ctx.fillRect(-20, -20, ww + 40, wh + 40);
     ctx.drawImage(waterField, 0, 0, ww, wh);
 
-    // Brandung vor der Küste
-    const landPath = new Path2D();
-    for (let i = 0; i < s.tiles.length; i++) {
-      if (isWater(i)) continue;
-      const [cx, cy] = this.center(s, i);
-      this.hexPath(landPath, cx, cy, HEX + 0.6);
-    }
-    for (const [k, a] of [
-      [1.26, 0.16],
-      [1.12, 0.38],
+    // Brandung vor der Küste (die innere Hälfte der Linien überdeckt später das Land)
+    const shapes = this.shapes(s);
+    const landTiles: number[] = [];
+    for (let i = 0; i < s.tiles.length; i++) if (!isWater(i)) landTiles.push(i);
+    const landPath = shapes.region(landTiles, (i) => !isWater(i));
+    const coast = shapes.lines(landTiles, (_, b) => b >= 0 && isWater(b));
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (const [w, a] of [
+      [17, 0.12],
+      [10, 0.18],
+      [5.5, 0.3],
     ] as Array<[number, number]>) {
       ctx.strokeStyle = `rgba(245,250,250,${a})`;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      for (let i = 0; i < s.tiles.length; i++) {
-        if (isWater(i)) continue;
-        const [cx, cy] = this.center(s, i);
-        const pts = hexCorners(cx, cy, HEX * k);
-        for (const nb of adj[i]) {
-          if (!isWater(nb)) continue;
-          const e = sharedEdge(s.width, i, nb);
-          ctx.moveTo(pts[e][0], pts[e][1]);
-          ctx.lineTo(pts[(e + 1) % 6][0], pts[(e + 1) % 6][1]);
-        }
-      }
-      ctx.stroke();
+      ctx.lineWidth = w;
+      ctx.stroke(coast);
     }
 
     // --- Land: weiche Farbverläufe, Relief, Körnung ---
@@ -639,40 +629,17 @@ export class MapRenderer {
     ctx.clip(landPath);
     ctx.drawImage(landField, 0, 0, ww, wh);
     ctx.drawImage(shadeField, 0, 0, ww, wh);
-    ctx.restore();
-
     // Strand
-    ctx.strokeStyle = 'rgba(222,205,155,0.9)';
-    ctx.lineWidth = 3.2;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    for (let i = 0; i < s.tiles.length; i++) {
-      if (isWater(i)) continue;
-      const [cx, cy] = this.center(s, i);
-      const pts = hexCorners(cx, cy, HEX - 1.6);
-      for (const nb of adj[i]) {
-        if (!isWater(nb)) continue;
-        const e = sharedEdge(s.width, i, nb);
-        ctx.moveTo(pts[e][0], pts[e][1]);
-        ctx.lineTo(pts[(e + 1) % 6][0], pts[(e + 1) % 6][1]);
-      }
-    }
-    ctx.stroke();
+    ctx.strokeStyle = 'rgba(222,205,155,0.45)';
+    ctx.lineWidth = 9;
+    ctx.stroke(coast);
+    ctx.strokeStyle = 'rgba(226,210,162,0.9)';
+    ctx.lineWidth = 5.5;
+    ctx.stroke(coast);
+    ctx.restore();
     ctx.strokeStyle = 'rgba(60,75,60,0.8)';
     ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    for (let i = 0; i < s.tiles.length; i++) {
-      if (isWater(i)) continue;
-      const [cx, cy] = this.center(s, i);
-      const pts = hexCorners(cx, cy, HEX);
-      for (const nb of adj[i]) {
-        if (!isWater(nb)) continue;
-        const e = sharedEdge(s.width, i, nb);
-        ctx.moveTo(pts[e][0], pts[e][1]);
-        ctx.lineTo(pts[(e + 1) % 6][0], pts[(e + 1) % 6][1]);
-      }
-    }
-    ctx.stroke();
+    ctx.stroke(coast);
 
     // Papierkörnung
     const pat = ctx.createPattern(noise(), 'repeat');
@@ -694,25 +661,14 @@ export class MapRenderer {
     for (let i = 0; i < s.tiles.length; i++) {
       const t = s.tiles[i];
       if (t.terrain === 'wasser' || towns.has(i)) continue;
-      const [cx, cy] = this.center(s, i);
+      let [cx, cy] = this.center(s, i);
+      // Leicht versetzt, damit sich keine Reihen abzeichnen
+      cx += (seeded(i, 71) - 0.5) * 9;
+      cy += (seeded(i, 72) - 0.5) * 8;
       if (t.crop === 'obst') drawOrchard(ctx, i, cx, cy, season);
       else if (t.crop === 'baumwolle') drawCottonField(ctx, i, cx, cy, season);
       else drawTerrainDetail(ctx, i, t.terrain, cx, cy, season);
     }
-
-    // Feines Sechseckraster zur Orientierung
-    ctx.strokeStyle = 'rgba(40,30,15,0.08)';
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    for (let i = 0; i < s.tiles.length; i++) {
-      if (isWater(i)) continue;
-      const [cx, cy] = this.center(s, i);
-      const pts = hexCorners(cx, cy, HEX);
-      ctx.moveTo(pts[0][0], pts[0][1]);
-      for (let k = 1; k < 6; k++) ctx.lineTo(pts[k][0], pts[k][1]);
-      ctx.closePath();
-    }
-    ctx.stroke();
 
     this.terrainLayer = layer;
   }
@@ -757,14 +713,23 @@ export class MapRenderer {
 
     // Politische Färbung
     const tintAlpha = this.mode === 'politisch' ? 0.5 : 0.13;
+    const shapes = this.shapes(s);
+    const realms = new Map<number, number[]>();
     for (let i = 0; i < s.tiles.length; i++) {
       if (s.tiles[i].province < 0) continue;
       const owner = tileOwner(s, i);
-      const [cx, cy] = this.center(s, i);
-      this.hexPath(ctx, cx, cy, HEX + 0.5);
+      const list = realms.get(owner);
+      if (list) list.push(i);
+      else realms.set(owner, [i]);
+    }
+    const isLand = (i: number) => i >= 0 && s.tiles[i].province >= 0;
+    const realmPaths = new Map<number, Path2D>();
+    for (const [owner, tiles] of realms) {
+      const path = shapes.region(tiles, (i) => isLand(i) && tileOwner(s, i) === owner);
+      realmPaths.set(owner, path);
       if (owner >= 0) ctx.fillStyle = alpha(s.nations[owner].color, tintAlpha);
       else ctx.fillStyle = this.mode === 'politisch' ? alpha(NEUTRAL_COLOR, 0.42) : 'rgba(90,80,70,0.07)';
-      ctx.fill();
+      ctx.fill(path);
     }
 
     // Erschließung (nur eigenes Reich)
@@ -775,9 +740,12 @@ export class MapRenderer {
         const y = tileYield(s, i);
         if (!y) continue;
         const [cx, cy] = this.center(s, i);
-        this.hexPath(ctx, cx, cy, HEX - 1);
+        const plot = shapes.tile(i);
         ctx.fillStyle = conn[i] ? 'rgba(60,160,70,0.38)' : 'rgba(20,10,10,0.45)';
-        ctx.fill();
+        ctx.fill(plot);
+        ctx.strokeStyle = 'rgba(250,244,228,0.35)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke(plot);
         if (!conn[i]) {
           ctx.strokeStyle = 'rgba(200,60,40,0.9)';
           ctx.lineWidth = 2;
@@ -850,67 +818,45 @@ export class MapRenderer {
       }
     }
 
-    // Grenzen: Reichsgrenzen mit weichem Schein, Provinzgrenzen gestrichelt
-    const nationEdges = new Map<number, Path2D>();
-    const neutralEdges = new Path2D();
-    const outerEdges = new Path2D();
-    const provinceEdges = new Path2D();
-    for (let i = 0; i < s.tiles.length; i++) {
-      const t = s.tiles[i];
-      if (t.province < 0) continue;
-      const owner = tileOwner(s, i);
-      const [cx, cy] = this.center(s, i);
-      const pts = hexCorners(cx, cy, HEX);
-      const inner = hexCorners(cx, cy, HEX - 3.2);
-      for (const nb of adj[i]) {
-        const o = s.tiles[nb];
-        if (o.province < 0 || o.province === t.province) continue;
-        const e = sharedEdge(s.width, i, nb);
-        const e2 = (e + 1) % 6;
-        if (tileOwner(s, nb) !== owner) {
-          let path = owner >= 0 ? nationEdges.get(owner) : neutralEdges;
-          if (!path) {
-            path = new Path2D();
-            nationEdges.set(owner, path);
-          }
-          path.moveTo(inner[e][0], inner[e][1]);
-          path.lineTo(inner[e2][0], inner[e2][1]);
-          if (nb > i) {
-            outerEdges.moveTo(pts[e][0], pts[e][1]);
-            outerEdges.lineTo(pts[e2][0], pts[e2][1]);
-          }
-        } else if (nb > i) {
-          provinceEdges.moveTo(pts[e][0], pts[e][1]);
-          provinceEdges.lineTo(pts[e2][0], pts[e2][1]);
-        }
-      }
-    }
+    // Grenzen: Reichsgrenzen mit weichem Schein nach innen, Provinzgrenzen gestrichelt
+    const provinceEdges = shapes.lines(
+      s.tiles.keys(),
+      (a, b) => isLand(a) && isLand(b) && s.tiles[a].province < s.tiles[b].province && tileOwner(s, a) === tileOwner(s, b),
+    );
     ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(40,30,20,0.42)';
-    ctx.lineWidth = 1;
-    ctx.setLineDash([3, 3]);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(40,30,20,0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 3.5]);
     ctx.stroke(provinceEdges);
     ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(110,100,90,0.8)';
-    ctx.lineWidth = 2;
-    ctx.stroke(neutralEdges);
-    for (const [owner, path] of nationEdges) {
-      const color = s.nations[owner].color;
-      for (const [w, a] of [
-        [9, 0.12],
-        [6, 0.22],
-      ] as Array<[number, number]>) {
-        ctx.strokeStyle = alpha(color, a);
-        ctx.lineWidth = w;
-        ctx.stroke(path);
+    for (const [owner, tiles] of realms) {
+      const frontier = shapes.lines(tiles, (_, b) => isLand(b) && tileOwner(s, b) !== owner);
+      ctx.save();
+      ctx.clip(realmPaths.get(owner)!);
+      if (owner < 0) {
+        ctx.strokeStyle = 'rgba(110,100,90,0.8)';
+        ctx.lineWidth = 5;
+        ctx.stroke(frontier);
+      } else {
+        const color = s.nations[owner].color;
+        for (const [w, a] of [
+          [17, 0.14],
+          [12, 0.24],
+        ] as Array<[number, number]>) {
+          ctx.strokeStyle = alpha(color, a);
+          ctx.lineWidth = w;
+          ctx.stroke(frontier);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 7;
+        ctx.stroke(frontier);
       }
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 2.6;
-      ctx.stroke(path);
+      ctx.restore();
     }
     ctx.strokeStyle = 'rgba(30,20,10,0.85)';
-    ctx.lineWidth = 1.1;
-    ctx.stroke(outerEdges);
+    ctx.lineWidth = 1.2;
+    ctx.stroke(shapes.lines(s.tiles.keys(), (a, b) => isLand(a) && isLand(b) && tileOwner(s, a) < tileOwner(s, b)));
 
     // Eisenbahn: Schotterbett, Schwellen, Schienen
     const capitals = new Set(s.nations.filter((n) => n.alive).map((n) => n.capitalTile));
@@ -967,7 +913,7 @@ export class MapRenderer {
       if (t.gold && gold.complete) ctx.drawImage(gold, cx + 6, cy - 17, 11, 11);
       for (let k = 0; k < t.level; k++) {
         const px = cx - (t.level - 1) * 2.6 + k * 5.2;
-        const py = cy + HEX * 0.74;
+        const py = cy + CELL * 0.74;
         ctx.beginPath();
         ctx.arc(px, py, 1.6, 0, Math.PI * 2);
         ctx.fillStyle = 'rgba(246,238,216,0.9)';
@@ -984,22 +930,8 @@ export class MapRenderer {
       ctx.strokeStyle = 'rgba(225,238,250,0.42)';
       ctx.lineWidth = 1.3;
       ctx.setLineDash([5, 4]);
-      ctx.beginPath();
-      for (let i = 0; i < s.tiles.length; i++) {
-        const z = s.tiles[i].sea;
-        if (z === undefined) continue;
-        const [cx, cy] = this.center(s, i);
-        const pts = hexCorners(cx, cy, HEX);
-        for (const nb of adj[i]) {
-          if (nb < i) continue;
-          const z2 = s.tiles[nb].sea;
-          if (z2 === undefined || z2 === z) continue;
-          const e = sharedEdge(s.width, i, nb);
-          ctx.moveTo(pts[e][0], pts[e][1]);
-          ctx.lineTo(pts[(e + 1) % 6][0], pts[(e + 1) % 6][1]);
-        }
-      }
-      ctx.stroke();
+      const sea = (i: number) => (i >= 0 ? s.tiles[i].sea : undefined);
+      ctx.stroke(shapes.lines(s.tiles.keys(), (a, b) => sea(a) !== undefined && sea(b) !== undefined && sea(a)! < sea(b)!));
       ctx.restore();
     }
 
@@ -1027,35 +959,12 @@ export class MapRenderer {
     this.overlayLayer = layer;
   }
 
-  private provinceOutline(s: GameState, ctx: CanvasRenderingContext2D, province: number): void {
-    const adj = adjacency(s.width, s.height);
-    const p = s.provinces[province];
-    ctx.beginPath();
-    for (const i of p.tiles) {
-      const [cx, cy] = this.center(s, i);
-      const pts = hexCorners(cx, cy, HEX);
-      for (const nb of adj[i]) {
-        if (s.tiles[nb].province === province) continue;
-        const e = sharedEdge(s.width, i, nb);
-        ctx.moveTo(pts[e][0], pts[e][1]);
-        ctx.lineTo(pts[(e + 1) % 6][0], pts[(e + 1) % 6][1]);
-      }
-    }
+  private provinceOutline(s: GameState, province: number): Path2D {
+    return this.shapes(s).region(s.provinces[province].tiles, (i) => s.tiles[i].province === province);
   }
 
-  private zoneOutline(s: GameState, ctx: CanvasRenderingContext2D, zone: number): void {
-    const adj = adjacency(s.width, s.height);
-    ctx.beginPath();
-    for (const i of s.seaZones[zone].tiles) {
-      const [cx, cy] = this.center(s, i);
-      const pts = hexCorners(cx, cy, HEX);
-      for (const nb of adj[i]) {
-        if (s.tiles[nb].sea === zone) continue;
-        const e = sharedEdge(s.width, i, nb);
-        ctx.moveTo(pts[e][0], pts[e][1]);
-        ctx.lineTo(pts[(e + 1) % 6][0], pts[(e + 1) % 6][1]);
-      }
-    }
+  private zoneOutline(s: GameState, zone: number): Path2D {
+    return this.shapes(s).region(s.seaZones[zone].tiles, (i) => s.tiles[i].sea === zone);
   }
 
   /** Bildschirmposition einer Flotte (mehrere Nationen im selben Gebiet nebeneinander). */
@@ -1171,57 +1080,63 @@ export class MapRenderer {
   private drawSelection(s: GameState, ctx: CanvasRenderingContext2D, now: number): void {
     const pulse = this.animationsOn ? 0.75 + 0.25 * Math.sin(now * 3.2) : 1;
     const selZone = this.selectedTile >= 0 ? s.tiles[this.selectedTile].sea : undefined;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     if (selZone !== undefined) {
-      this.zoneOutline(s, ctx, selZone);
       ctx.strokeStyle = `rgba(255,250,230,${0.9 * pulse})`;
       ctx.lineWidth = 3;
-      ctx.lineCap = 'round';
-      ctx.stroke();
+      ctx.stroke(this.zoneOutline(s, selZone));
     }
     if (this.fleetMode !== null && this.hoverTile >= 0 && s.tiles[this.hoverTile].sea !== undefined) {
-      const hz = s.tiles[this.hoverTile].sea!;
-      for (const i of s.seaZones[hz].tiles) {
-        const [cx, cy] = this.center(s, i);
-        this.hexPath(ctx, cx, cy, HEX + 0.5);
-        ctx.fillStyle = 'rgba(255,248,215,0.16)';
-        ctx.fill();
-      }
-      this.zoneOutline(s, ctx, hz);
+      const outline = this.zoneOutline(s, s.tiles[this.hoverTile].sea!);
+      ctx.fillStyle = 'rgba(255,248,215,0.16)';
+      ctx.fill(outline);
       ctx.strokeStyle = 'rgba(255,240,190,0.9)';
       ctx.lineWidth = 2;
-      ctx.stroke();
+      ctx.stroke(outline);
     }
-    if (this.selectedTile >= 0) {
-      const prov = s.tiles[this.selectedTile].province;
-      if (prov >= 0) {
-        this.provinceOutline(s, ctx, prov);
-        ctx.strokeStyle = `rgba(255,250,230,${0.95 * pulse})`;
-        ctx.lineWidth = 3.4;
-        ctx.lineCap = 'round';
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(30,20,10,0.9)';
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-      const [cx, cy] = this.center(s, this.selectedTile);
-      this.hexPath(ctx, cx, cy, HEX - 2);
+    const selProv = this.selectedTile >= 0 ? s.tiles[this.selectedTile].province : -1;
+    const hoverProv = this.hoverTile >= 0 ? s.tiles[this.hoverTile].province : -1;
+    // Die Provinz unter dem Mauszeiger tritt als Ganzes hervor
+    if (hoverProv >= 0 && hoverProv !== selProv && !this.railMode) {
+      const outline = this.provinceOutline(s, hoverProv);
+      ctx.fillStyle = 'rgba(255,250,235,0.1)';
+      ctx.fill(outline);
+      ctx.strokeStyle = 'rgba(255,250,235,0.6)';
+      ctx.lineWidth = 2;
+      ctx.stroke(outline);
+    }
+    if (selProv >= 0) {
+      const p = s.provinces[selProv];
+      // Ländereien innerhalb der gewählten Provinz andeuten
+      ctx.strokeStyle = 'rgba(255,250,230,0.3)';
+      ctx.lineWidth = 1;
+      ctx.stroke(this.shapes(s).lines(p.tiles, (a, b) => b > a && s.tiles[b].province === selProv));
+      const outline = this.provinceOutline(s, selProv);
+      ctx.strokeStyle = `rgba(255,250,230,${0.95 * pulse})`;
+      ctx.lineWidth = 3.4;
+      ctx.stroke(outline);
+      ctx.strokeStyle = 'rgba(30,20,10,0.9)';
+      ctx.lineWidth = 1;
+      ctx.stroke(outline);
+      const plot = this.shapes(s).tile(this.selectedTile);
+      ctx.fillStyle = 'rgba(255,246,208,0.16)';
+      ctx.fill(plot);
       ctx.strokeStyle = `rgba(255,246,208,${pulse})`;
-      ctx.lineWidth = 2.6;
-      ctx.stroke();
+      ctx.lineWidth = 2.4;
+      ctx.stroke(plot);
     }
-    if (this.hoverTile >= 0 && s.tiles[this.hoverTile].terrain !== 'wasser') {
-      const [cx, cy] = this.center(s, this.hoverTile);
-      this.hexPath(ctx, cx, cy, HEX - 1.5);
+    if (hoverProv >= 0 && (hoverProv === selProv || this.railMode)) {
+      const plot = this.shapes(s).tile(this.hoverTile);
       if (this.railMode && this.railPreviewOk) {
         ctx.fillStyle = this.railPreviewOk(this.hoverTile) ? 'rgba(80,200,90,0.4)' : 'rgba(220,60,50,0.35)';
-        ctx.fill();
       } else {
-        ctx.fillStyle = 'rgba(255,250,235,0.12)';
-        ctx.fill();
+        ctx.fillStyle = 'rgba(255,250,235,0.14)';
       }
+      ctx.fill(plot);
       ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+      ctx.lineWidth = 1.4;
+      ctx.stroke(plot);
     }
   }
 
@@ -1406,7 +1321,7 @@ export class MapRenderer {
       for (const p of s.provinces) {
         if (s.nations.some((n) => n.alive && n.capitalTile === p.center)) continue;
         const [wx, wy] = this.center(s, p.center);
-        const [x, y] = this.toScreen(wx, wy - HEX * 0.78);
+        const [x, y] = this.toScreen(wx, wy - CELL * 0.78);
         if (x < -80 || y < -20 || x > vw + 80 || y > vh + 20) continue;
         ctx.strokeStyle = 'rgba(250,244,228,0.85)';
         ctx.lineWidth = 3;
@@ -1420,7 +1335,7 @@ export class MapRenderer {
     for (const n of s.nations) {
       if (!n.alive) continue;
       const [wx, wy] = this.center(s, n.capitalTile);
-      const [x, y] = this.toScreen(wx, wy - HEX * 1.38);
+      const [x, y] = this.toScreen(wx, wy - CELL * 1.38);
       if (x < -80 || y < -20 || x > vw + 80 || y > vh + 20) continue;
       ctx.strokeStyle = 'rgba(250,244,228,0.95)';
       ctx.lineWidth = 4;

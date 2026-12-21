@@ -1,7 +1,6 @@
 /**
  * Zeichnung des taktischen Schlachtfelds im Stil der Strategiekarte.
  */
-import { hexCorners, pixelToTile, SQRT3 } from '../../engine/hex';
 import type { FieldTerrain, TacticalBattle } from '../../engine/tactical';
 import type { TerrainId, UnitType } from '../../engine/types';
 import { alpha, hexToRgb, seeded, shade, terrainColor, type Season } from './palette';
@@ -10,33 +9,42 @@ import { drawSoldier, drawTerrainDetail, drawTown } from './sprites';
 type Ctx = CanvasRenderingContext2D;
 
 export interface FieldGeometry {
+  /** Grundmaß; ein Feld ist CELL_W × CELL_H Grundmaße groß (leichte Schrägsicht) */
   size: number;
   ox: number;
   oy: number;
 }
 
+export const CELL_W = 1.72;
+export const CELL_H = 1.5;
+
 export function fieldPixelSize(w: number, h: number, size: number): [number, number] {
-  return [size * SQRT3 * (w + 0.5), size * (1.5 * h + 0.5)];
+  return [size * CELL_W * w, size * CELL_H * h];
 }
 
-export function hexCenter(g: FieldGeometry, w: number, x: number): [number, number] {
-  const col = x % w;
-  const row = Math.floor(x / w);
-  return [g.ox + g.size * SQRT3 * (col + 0.5 * (row & 1)) + (g.size * SQRT3) / 2, g.oy + g.size * 1.5 * row + g.size];
+/** Feldmitte in Grundmaßen (ohne Versatz) */
+export function cellNorm(w: number, x: number): [number, number] {
+  return [CELL_W * ((x % w) + 0.5), CELL_H * (Math.floor(x / w) + 0.5)];
 }
 
-export function hexAtPixel(g: FieldGeometry, b: TacticalBattle, px: number, py: number): number {
-  const [col, row] = pixelToTile(px - g.ox, py - g.oy, g.size);
+export function cellCenter(g: FieldGeometry, w: number, x: number): [number, number] {
+  const [nx, ny] = cellNorm(w, x);
+  return [g.ox + g.size * nx, g.oy + g.size * ny];
+}
+
+export function cellAtPixel(g: FieldGeometry, b: TacticalBattle, px: number, py: number): number {
+  const col = Math.floor((px - g.ox) / (g.size * CELL_W));
+  const row = Math.floor((py - g.oy) / (g.size * CELL_H));
   if (col < 0 || row < 0 || col >= b.w || row >= b.h) return -1;
   return row * b.w + col;
 }
 
-export function hexPath(ctx: Ctx, cx: number, cy: number, size: number): void {
-  const pts = hexCorners(cx, cy, size);
+/** Abgerundete Feldmarkierung um einen Mittelpunkt */
+export function cellPath(ctx: Ctx, cx: number, cy: number, size: number, inset = 0): void {
+  const w = size * CELL_W - inset * 2;
+  const h = size * CELL_H - inset * 2;
   ctx.beginPath();
-  ctx.moveTo(pts[0][0], pts[0][1]);
-  for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
-  ctx.closePath();
+  ctx.roundRect(cx - w / 2, cy - h / 2, w, h, size * 0.24);
 }
 
 const RIVER = '#5a8db3';
@@ -66,9 +74,9 @@ function groundColor(t: FieldTerrain, season: Season): string {
       return terrainColor('sumpf', season);
     case 'fluss':
     case 'bruecke':
-      return RIVER;
     case 'furt':
-      return mixHex(RIVER, '#c9c29a', 0.35);
+      // Feuchte Uferwiese; das Wasser selbst wird als Band darübergezeichnet
+      return mixHex(meadow, RIVER, 0.07);
     case 'stadt':
       return mixHex(meadow, '#b9a98a', 0.45);
     case 'schanze':
@@ -88,6 +96,19 @@ const DETAIL: Partial<Record<FieldTerrain, TerrainId>> = {
 
 function isWater(t: FieldTerrain): boolean {
   return t === 'fluss' || t === 'furt' || t === 'bruecke';
+}
+
+/** Bodenart eines Felds für den Untergrund: Flussfelder im Meer gelten als Mündung. */
+function groundKind(b: TacticalBattle, x: number): FieldTerrain {
+  const t = b.field[x];
+  if (!isWater(t)) return t;
+  const row = Math.floor(x / b.w);
+  for (const d of [-1, 1]) {
+    let c = (x % b.w) + d;
+    while (c >= 0 && c < b.w && isWater(b.field[row * b.w + c])) c += d;
+    if (c >= 0 && c < b.w && b.field[row * b.w + c] === 'wasser') return 'wasser';
+  }
+  return t;
 }
 
 /** Malt den statischen Hintergrund des Schlachtfelds in eine eigene Leinwand. */
@@ -112,19 +133,35 @@ export function renderFieldLayer(b: TacticalBattle, season: Season, size: number
   sctx.fillStyle = groundColor('offen', season);
   sctx.fillRect(0, 0, W, H);
   for (let x = 0; x < N; x++) {
-    const [cx, cy] = hexCenter(g, b.w, x);
-    const t = b.field[x];
+    const [cx, cy] = cellCenter(g, b.w, x);
+    const t = groundKind(b, x);
     const col = x % b.w;
     const row = Math.floor(x / b.w);
     // Randfelder bis an die Kante ziehen
-    const grow = col === 0 || row === 0 || col === b.w - 1 || row === b.h - 1 ? 1.5 : 1.08;
+    const edge = col === 0 || row === 0 || col === b.w - 1 || row === b.h - 1 ? size * 0.8 : 0;
     const base = groundColor(t, season);
-    sctx.fillStyle = shade(base, (seeded(x, 3) - 0.5) * 0.12);
-    hexPath(sctx, cx, cy, size * grow);
-    sctx.fill();
+    sctx.fillStyle = shade(base, (seeded(x, 3) - 0.5) * 0.08);
+    const cw = size * CELL_W + edge * 2;
+    const ch = size * CELL_H + edge * 2;
+    sctx.fillRect(cx - cw / 2, cy - ch / 2, cw, ch);
+  }
+  // Unregelmäßige Ränder: Gelände greift in Flecken auf die Nachbarfelder über
+  for (let x = 0; x < N; x++) {
+    const t = groundKind(b, x);
+    // Wasser bleibt in seinem Bett; das Ufer greift ein wenig ins Wasser hinaus
+    if (t === 'wasser') continue;
+    const [cx, cy] = cellCenter(g, b.w, x);
+    sctx.fillStyle = shade(groundColor(t, season), (seeded(x, 3) - 0.5) * 0.08);
+    for (let k = 0; k < 6; k++) {
+      const a = ((k + seeded(x, 80 + k)) / 6) * Math.PI * 2;
+      const r = size * (0.24 + seeded(x, 90 + k) * 0.26);
+      sctx.beginPath();
+      sctx.ellipse(cx + Math.cos(a) * size * 0.74, cy + Math.sin(a) * size * 0.62, r * 1.2, r, a, 0, Math.PI * 2);
+      sctx.fill();
+    }
   }
   ctx.save();
-  ctx.filter = `blur(${Math.max(2, size * 0.16)}px)`;
+  ctx.filter = `blur(${Math.max(2, size * 0.2)}px)`;
   ctx.drawImage(soft, 0, 0);
   ctx.restore();
 
@@ -132,7 +169,7 @@ export function renderFieldLayer(b: TacticalBattle, season: Season, size: number
   for (let x = 0; x < N; x++) {
     const t = b.field[x];
     if (t === 'wasser' || isWater(t)) continue;
-    const [cx, cy] = hexCenter(g, b.w, x);
+    const [cx, cy] = cellCenter(g, b.w, x);
     ctx.lineWidth = 1;
     for (let k = 0; k < 9; k++) {
       const px = cx + (seeded(x, 20 + k) - 0.5) * size * 1.4;
@@ -148,18 +185,29 @@ export function renderFieldLayer(b: TacticalBattle, season: Season, size: number
   }
 
   // 3. Fluss als durchgehendes Band
-  const riverHexes: number[] = [];
-  for (let x = 0; x < N; x++) if (isWater(b.field[x])) riverHexes.push(x);
-  riverHexes.sort((a, c) => a - c);
-  if (riverHexes.length) {
-    const pts = riverHexes.map((x) => hexCenter(g, b.w, x));
-    pts.unshift([pts[0][0], pts[0][1] - size * 1.6]);
+  const riverCells: number[] = [];
+  for (let x = 0; x < N; x++) if (isWater(b.field[x])) riverCells.push(x);
+  riverCells.sort((a, c) => a - c);
+  if (riverCells.length) {
+    // Je Reihe ein Punkt; wo der Lauf sich seitlich verschiebt, in der Mitte beider Felder
+    const pts: Array<[number, number]> = [];
+    for (let row = 0; row < b.h; row++) {
+      const cells = riverCells.filter((x) => Math.floor(x / b.w) === row);
+      // An der Küste endet das Band kurz hinter der Uferlinie
+      if (!cells.length || cells.some((x) => groundKind(b, x) === 'wasser')) continue;
+      const inRow = cells.map((x) => cellCenter(g, b.w, x));
+      pts.push([inRow.reduce((a, c) => a + c[0], 0) / inRow.length, inRow[0][1]]);
+    }
+    const atEdge = (y: number) => y < g.oy + size * CELL_H || y > g.oy + size * CELL_H * (b.h - 1);
+    const first = pts[0];
+    pts.unshift([first[0], first[1] - size * (atEdge(first[1]) ? 1.6 : 0.95)]);
     const last = pts[pts.length - 1];
-    pts.push([last[0], last[1] + size * 1.6]);
+    const tail = size * (atEdge(last[1]) ? 1.6 : 0.95);
+    pts.push([last[0], last[1] + tail]);
     const stroke = (width: number, color: string) => {
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
-      ctx.lineCap = 'round';
+      ctx.lineCap = 'butt';
       ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1]);
@@ -168,15 +216,26 @@ export function renderFieldLayer(b: TacticalBattle, season: Season, size: number
         const my = (pts[k][1] + pts[k + 1][1]) / 2;
         ctx.quadraticCurveTo(pts[k][0], pts[k][1], mx, my);
       }
-      ctx.lineTo(last[0], last[1] + size * 1.6);
+      ctx.lineTo(last[0], last[1] + tail);
       ctx.stroke();
     };
     stroke(size * 1.25, 'rgba(95,80,45,0.45)');
     stroke(size * 1.05, '#4d7fa6');
     stroke(size * 0.6, '#6c9dc2');
     stroke(size * 0.18, 'rgba(220,235,245,0.35)');
-    for (const x of riverHexes) {
-      const [cx, cy] = hexCenter(g, b.w, x);
+    // Mündung: Das Flussband läuft weich ins offene Wasser aus
+    for (const [end, y] of [[first, first[1] - size * 0.95], [last, last[1] + size * 0.95]] as Array<[[number, number], number]>) {
+      if (atEdge(end[1])) continue;
+      const sea = groundColor('wasser', season);
+      const mouth = ctx.createRadialGradient(end[0], y, 0, end[0], y, size * 0.95);
+      mouth.addColorStop(0, sea);
+      mouth.addColorStop(0.45, sea);
+      mouth.addColorStop(1, alpha(sea, 0));
+      ctx.fillStyle = mouth;
+      ctx.fillRect(end[0] - size, y - size, size * 2, size * 2);
+    }
+    for (const x of riverCells) {
+      const [cx, cy] = cellCenter(g, b.w, x);
       if (b.field[x] === 'furt') {
         ctx.fillStyle = 'rgba(214,205,165,0.75)';
         ctx.beginPath();
@@ -214,7 +273,7 @@ export function renderFieldLayer(b: TacticalBattle, season: Season, size: number
   // 4. Küste: Wellen
   for (let x = 0; x < N; x++) {
     if (b.field[x] !== 'wasser') continue;
-    const [cx, cy] = hexCenter(g, b.w, x);
+    const [cx, cy] = cellCenter(g, b.w, x);
     ctx.strokeStyle = 'rgba(230,240,248,0.35)';
     ctx.lineWidth = 1.2;
     for (let k = 0; k < 2; k++) {
@@ -228,22 +287,29 @@ export function renderFieldLayer(b: TacticalBattle, season: Season, size: number
     }
   }
 
-  // 5. Feldraster
-  ctx.strokeStyle = 'rgba(50,35,15,0.16)';
+  // 5. Dezente Marken an den Feldecken statt eines Gitters
+  ctx.strokeStyle = 'rgba(50,35,15,0.24)';
   ctx.lineWidth = 1;
-  for (let x = 0; x < N; x++) {
-    const t = b.field[x];
-    if (t === 'wasser') continue;
-    const [cx, cy] = hexCenter(g, b.w, x);
-    hexPath(ctx, cx, cy, size - 0.5);
-    ctx.stroke();
+  ctx.beginPath();
+  const tick = size * 0.09;
+  for (let row = 1; row < b.h; row++) {
+    for (let col = 1; col < b.w; col++) {
+      if (b.field[row * b.w + col] === 'wasser' && b.field[(row - 1) * b.w + col - 1] === 'wasser') continue;
+      const px = g.ox + col * size * CELL_W;
+      const py = g.oy + row * size * CELL_H;
+      ctx.moveTo(px - tick, py);
+      ctx.lineTo(px + tick, py);
+      ctx.moveTo(px, py - tick);
+      ctx.lineTo(px, py + tick);
+    }
   }
+  ctx.stroke();
 
   // 6. Landschaftsdetails von hinten nach vorn
   const k = size / 30;
   for (let x = 0; x < N; x++) {
     const t = b.field[x];
-    const [cx, cy] = hexCenter(g, b.w, x);
+    const [cx, cy] = cellCenter(g, b.w, x);
     const detail = DETAIL[t];
     if (detail) {
       ctx.save();

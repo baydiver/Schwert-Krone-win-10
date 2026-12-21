@@ -4,6 +4,19 @@ Jede Version hat hier einen Abschnitt `## <Version> – <Datum>`. Wird die Versi
 `package.json` erhöht und nach `main` übernommen, erstellt GitHub automatisch Tag und Release
 und übernimmt den passenden Abschnitt als Beschreibung.
 
+## 1.1.0 – 2026-12-21
+
+Keine Sechsecke mehr: Karte und Schlachtfeld sind neu gezeichnet.
+
+- Weltkarte mit geschwungenen Küsten, Reichs- und Provinzgrenzen statt Sechseckraster
+- Die Provinz unter dem Mauszeiger tritt als Ganzes hervor; Truppen ziehen wie bisher von
+  Provinz zu Provinz. Einzelne Ländereien erscheinen nur in der gewählten Provinz
+- Schlachtfeld mit geraden Reihen und Bewegung in acht Richtungen; schräge Schritte kosten
+  anderthalb Bewegungspunkte
+- Flüsse auf dem Schlachtfeld sind geschlossen und nur über Brücken und Furten zu queren
+- Minikarte mit denselben Umrissen; lange Auftragstexte werden nicht mehr abgeschnitten
+- Spielstände aus 1.0.0 lassen sich weiter laden
+
 ## 1.0.0 – 2026-12-21
 
 Erste Version von Dampf & Krone – rundenbasierte Wirtschafts- und Eroberungsstrategie im

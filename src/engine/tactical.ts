@@ -1,5 +1,6 @@
 /**
- * Taktische Schlachten: rundenbasierter Kampf auf einem eigenen Sechseck-Schlachtfeld.
+ * Taktische Schlachten: rundenbasierter Kampf auf einem eigenen Schlachtfeld
+ * mit geraden Reihen und Bewegung in acht Richtungen.
  *
  * Das Schlachtfeld entsteht aus dem Gelände der umkämpften Provinz (Wälder, Anhöhen,
  * Felsen, Sümpfe, Flüsse mit Furten und Brücken, Küste, Ortschaft, Schanzen je
@@ -7,7 +8,7 @@
  * damit Schlachten reproduzierbar und testbar sind.
  */
 import { emptyUnits, TERRAINS, UNIT_TYPES } from './data';
-import { adjacency, hexDistance } from './hex';
+import { DIAGONAL, gridAdjacency, gridDistance, isDiagonal } from './grid';
 import { Rng } from './rng';
 import type { GameState, Nation, TerrainId, UnitType, Units } from './types';
 import { hasTech, isCoastal, supplyFactor, unitAttack, unitDefense, unitName } from './world';
@@ -81,7 +82,7 @@ export interface BattleUnit {
   id: number;
   side: Side;
   type: UnitType;
-  hex: number;
+  cell: number;
   hp: number;
   mp: number;
   moved: boolean;
@@ -105,7 +106,7 @@ export interface BattleSide {
 
 export type BattleEvent =
   | { kind: 'turn'; side: Side; round: number }
-  | { kind: 'enter'; unit: number; hex: number; side: Side; type: UnitType }
+  | { kind: 'enter'; unit: number; cell: number; side: Side; type: UnitType }
   | { kind: 'move'; unit: number; path: number[] }
   | {
       kind: 'attack';
@@ -207,7 +208,7 @@ function generateField(s: GameState, province: number, rng: Rng, landing = false
   const W = FIELD_W;
   const H = FIELD_H;
   const N = W * H;
-  const adj = adjacency(W, H);
+  const adj = gridAdjacency(W, H);
   const p = s.provinces[province];
   const counts: Partial<Record<TerrainId, number>> = {};
   let land = 0;
@@ -241,7 +242,7 @@ function generateField(s: GameState, province: number, rng: Rng, landing = false
         if (field[x] !== 'offen' && field[x] !== 'acker') continue;
         field[x] = kind;
         placed++;
-        frontier = frontier.concat(adj[x].filter((y) => field[y] === 'offen' || field[y] === 'acker'));
+        frontier = frontier.concat(adj[x].filter((y) => !isDiagonal(W, x, y) && (field[y] === 'offen' || field[y] === 'acker')));
       }
     }
   };
@@ -269,22 +270,26 @@ function generateField(s: GameState, province: number, rng: Rng, landing = false
   // Fluss von oben nach unten mit Brücke und Furten
   if (river) {
     let col = 5 + rng.int(4);
-    const path: number[] = [];
+    // Je Reihe ein Feld; verschiebt sich der Lauf seitlich, zwei – so bleibt er geschlossen
+    // und lässt sich nur über Brücke und Furten queren.
+    const rows: number[][] = [];
     for (let row = 0; row < H; row++) {
-      path.push(row * W + col);
-      // Nächstes Feld muss unten angrenzen (odd-r): gerade Zeile → col-1 oder col, ungerade → col oder col+1
-      const options = row & 1 ? [col, col + 1] : [col - 1, col];
-      const valid = options.filter((c) => c >= 4 && c <= 9);
-      col = valid.length ? valid[rng.int(valid.length)] : col;
+      const cells = [row * W + col];
+      const next = Math.max(4, Math.min(9, col + (row < H - 1 && rng.chance(0.55) ? (rng.chance(0.5) ? 1 : -1) : 0)));
+      if (next !== col) cells.push(row * W + next);
+      col = next;
+      rows.push(cells);
     }
-    for (const x of path) field[x] = 'fluss';
-    const bridgeRow = mid - 1 + rng.int(3);
-    field[path[bridgeRow]] = 'bruecke';
+    for (const cells of rows) for (const x of cells) field[x] = 'fluss';
+    const cross = (row: number, kind: 'bruecke' | 'furt') => {
+      // Keine Furt in der Mündung: dort ist ringsum offenes Wasser
+      const c = rows[row].map((x) => x % W);
+      if (field[row * W + Math.min(...c) - 1] === 'wasser' || field[row * W + Math.max(...c) + 1] === 'wasser') return;
+      for (const x of rows[row]) if (field[x] === 'fluss') field[x] = kind;
+    };
+    cross(mid - 1 + rng.int(3), 'bruecke');
     const fords = 1 + rng.int(2);
-    for (let k = 0; k < fords; k++) {
-      const row = rng.chance(0.5) ? 1 + rng.int(3) : H - 2 - rng.int(3);
-      if (field[path[row]] === 'fluss') field[path[row]] = 'furt';
-    }
+    for (let k = 0; k < fords; k++) cross(rng.chance(0.5) ? 1 + rng.int(3) : H - 2 - rng.int(3), 'furt');
   }
 
   // Ortschaft
@@ -295,12 +300,12 @@ function generateField(s: GameState, province: number, rng: Rng, landing = false
   for (const x of townExtra.slice(0, isCapital ? 4 : 2)) field[x] = 'stadt';
 
   // Schanzen im Halbkreis vor der Ortschaft (Richtung Angreifer)
-  const fortHexes = Math.min(9, p.fort * 3);
-  if (fortHexes > 0) {
+  const fortCells = Math.min(9, p.fort * 3);
+  if (fortCells > 0) {
     const ring = (d: number) => {
       const list: number[] = [];
       for (let x = 0; x < N; x++) {
-        if (hexDistance(W, x, town) !== d) continue;
+        if (gridDistance(W, x, town) !== d) continue;
         if (x % W > townCol) continue;
         if (field[x] === 'stadt' || field[x] === 'wasser' || field[x] === 'fluss' || field[x] === 'bruecke') continue;
         list.push(x);
@@ -309,7 +314,7 @@ function generateField(s: GameState, province: number, rng: Rng, landing = false
       return list;
     };
     const cand = ring(2).concat(ring(3));
-    for (const x of cand.slice(0, fortHexes)) field[x] = 'schanze';
+    for (const x of cand.slice(0, fortCells)) field[x] = 'schanze';
   }
 
   // Aufmarschräume: Angreifer links (oder am Strand), Verteidiger um die Ortschaft
@@ -344,7 +349,7 @@ function generateField(s: GameState, province: number, rng: Rng, landing = false
   const defenderDeploy: number[] = [];
   for (let x = 0; x < N; x++) {
     if (!passable(field[x])) continue;
-    if (hexDistance(W, x, town) <= 3 && x % W >= 7) defenderDeploy.push(x);
+    if (gridDistance(W, x, town) <= 3 && x % W >= 7) defenderDeploy.push(x);
   }
   return { field, town, deploy: [attackerDeploy, defenderDeploy] };
 }
@@ -411,8 +416,8 @@ export function createBattle(
 // Abfragen
 // ---------------------------------------------------------------------------
 
-export function unitAt(b: TacticalBattle, hex: number): BattleUnit | undefined {
-  return b.units.find((u) => u.hex === hex);
+export function unitAt(b: TacticalBattle, cell: number): BattleUnit | undefined {
+  return b.units.find((u) => u.cell === cell);
 }
 
 export function findUnit(b: TacticalBattle, id: number): BattleUnit | undefined {
@@ -424,11 +429,11 @@ export function sideUnits(b: TacticalBattle, side: Side): BattleUnit[] {
 }
 
 export function distance(b: TacticalBattle, a: number, c: number): number {
-  return hexDistance(b.w, a, c);
+  return gridDistance(b.w, a, c);
 }
 
 function neighbors(b: TacticalBattle, x: number): number[] {
-  return adjacency(b.w, b.h)[x];
+  return gridAdjacency(b.w, b.h)[x];
 }
 
 function moveCost(type: UnitType, t: FieldTerrain): number {
@@ -439,8 +444,8 @@ function moveCost(type: UnitType, t: FieldTerrain): number {
   return base;
 }
 
-function inEnemyZone(b: TacticalBattle, side: Side, hex: number): boolean {
-  for (const y of neighbors(b, hex)) {
+function inEnemyZone(b: TacticalBattle, side: Side, cell: number): boolean {
+  for (const y of neighbors(b, cell)) {
     const o = unitAt(b, y);
     if (o && o.side !== side) return true;
   }
@@ -451,26 +456,26 @@ function inEnemyZone(b: TacticalBattle, side: Side, hex: number): boolean {
 export function reachable(b: TacticalBattle, u: BattleUnit): Map<number, { cost: number; prev: number }> {
   const result = new Map<number, { cost: number; prev: number }>();
   if (u.mp <= 0) return result;
-  const best = new Map<number, number>([[u.hex, 0]]);
+  const best = new Map<number, number>([[u.cell, 0]]);
   const prev = new Map<number, number>();
   const occupant = new Map<number, BattleUnit>();
-  for (const o of b.units) occupant.set(o.hex, o);
+  for (const o of b.units) occupant.set(o.cell, o);
   const full = u.mp >= TACTICS[u.type].mp;
-  let frontier = [u.hex];
+  let frontier = [u.cell];
   while (frontier.length) {
     const next: number[] = [];
     for (const x of frontier) {
       const cx = best.get(x)!;
-      if (x !== u.hex && inEnemyZone(b, u.side, x)) continue; // Wirkungsbereich des Feindes stoppt
+      if (x !== u.cell && inEnemyZone(b, u.side, x)) continue; // Wirkungsbereich des Feindes stoppt
       for (const y of neighbors(b, x)) {
         const o = occupant.get(y);
         if (o && o.side !== u.side) continue;
-        const step = moveCost(u.type, b.field[y]);
-        if (step === Infinity) continue;
-        let c = cx + step;
+        const base = moveCost(u.type, b.field[y]);
+        if (base === Infinity) continue;
+        let c = cx + base * (isDiagonal(b.w, x, y) ? DIAGONAL : 1);
         if (c > u.mp) {
           // Mit vollen Bewegungspunkten ist ein Schritt immer möglich
-          if (x === u.hex && full) c = u.mp;
+          if (x === u.cell && full) c = u.mp;
           else continue;
         }
         if (best.has(y) && best.get(y)! <= c) continue;
@@ -482,17 +487,17 @@ export function reachable(b: TacticalBattle, u: BattleUnit): Map<number, { cost:
     frontier = next;
   }
   for (const [x, c] of best) {
-    if (x === u.hex) continue;
+    if (x === u.cell) continue;
     if (occupant.has(x)) continue;
     result.set(x, { cost: c, prev: prev.get(x)! });
   }
   return result;
 }
 
-export function pathTo(b: TacticalBattle, u: BattleUnit, hex: number, reach = reachable(b, u)): number[] {
-  const path = [hex];
-  let x = hex;
-  while (x !== u.hex) {
+export function pathTo(b: TacticalBattle, u: BattleUnit, cell: number, reach = reachable(b, u)): number[] {
+  const path = [cell];
+  let x = cell;
+  while (x !== u.cell) {
     const r = reach.get(x);
     if (!r) break;
     x = r.prev;
@@ -501,23 +506,23 @@ export function pathTo(b: TacticalBattle, u: BattleUnit, hex: number, reach = re
   return path.reverse();
 }
 
-export function unitRange(b: TacticalBattle, u: BattleUnit, fromHex = u.hex): number {
+export function unitRange(b: TacticalBattle, u: BattleUnit, fromCell = u.cell): number {
   let r = b.sides[u.side].range[u.type];
-  if (u.type === 'art' && b.field[fromHex] === 'huegel') r += 1;
+  if (u.type === 'art' && b.field[fromCell] === 'huegel') r += 1;
   return r;
 }
 
 /** Kann die Einheit (vom angegebenen Feld aus) noch angreifen? */
-export function canAttackFrom(u: BattleUnit, fromHex: number): boolean {
+export function canAttackFrom(u: BattleUnit, fromCell: number): boolean {
   if (u.acted) return false;
-  if (u.type === 'art' && (u.moved || fromHex !== u.hex)) return false;
+  if (u.type === 'art' && (u.moved || fromCell !== u.cell)) return false;
   return true;
 }
 
-export function attackTargets(b: TacticalBattle, u: BattleUnit, fromHex = u.hex): BattleUnit[] {
-  if (!canAttackFrom(u, fromHex)) return [];
-  const range = unitRange(b, u, fromHex);
-  return b.units.filter((t) => t.side !== u.side && distance(b, fromHex, t.hex) <= range);
+export function attackTargets(b: TacticalBattle, u: BattleUnit, fromCell = u.cell): BattleUnit[] {
+  if (!canAttackFrom(u, fromCell)) return [];
+  const range = unitRange(b, u, fromCell);
+  return b.units.filter((t) => t.side !== u.side && distance(b, fromCell, t.cell) <= range);
 }
 
 function hpFactor(hp: number): number {
@@ -531,13 +536,13 @@ export interface DamageEstimate {
 }
 
 /** Erwarteter Schaden eines Angriffs und des Gegenschlags. */
-export function estimateAttack(b: TacticalBattle, u: BattleUnit, t: BattleUnit, fromHex = u.hex): DamageEstimate {
+export function estimateAttack(b: TacticalBattle, u: BattleUnit, t: BattleUnit, fromCell = u.cell): DamageEstimate {
   const S = b.sides[u.side];
   const T = b.sides[t.side];
-  const dist = distance(b, fromHex, t.hex);
+  const dist = distance(b, fromCell, t.cell);
   const melee = dist === 1 && u.type !== 'art';
-  const moved = u.moved || fromHex !== u.hex;
-  const tTerrain = b.field[t.hex];
+  const moved = u.moved || fromCell !== u.cell;
+  const tTerrain = b.field[t.cell];
   let cover = FIELD[tTerrain].cover;
   if (u.type === 'art') cover = 1 + (cover - 1) * 0.5;
   if (melee && u.type === 'kav' && (tTerrain === 'wald' || tTerrain === 'sumpf' || tTerrain === 'stadt' || tTerrain === 'schanze')) cover *= 1.2;
@@ -545,27 +550,27 @@ export function estimateAttack(b: TacticalBattle, u: BattleUnit, t: BattleUnit, 
   if (melee && u.type === 'kav' && moved) mult *= 1.35;
   if (!melee && u.type === 'inf' && dist >= 2) mult *= 0.65;
   if (!melee && u.type === 'inf' && moved) mult *= 0.85;
-  if (b.field[fromHex] === 'huegel' && !melee) mult *= 1.1;
+  if (b.field[fromCell] === 'huegel' && !melee) mult *= 1.1;
   let flank = 0;
-  for (const y of neighbors(b, t.hex)) {
-    if (y === fromHex) continue;
+  for (const y of neighbors(b, t.cell)) {
+    if (y === fromCell) continue;
     const o = unitAt(b, y);
     if (o && o.side === u.side && o.id !== u.id) flank++;
   }
   mult *= 1 + 0.12 * Math.min(3, flank);
   const damage = (K * S.attack[u.type] * hpFactor(u.hp) * mult) / (T.defense[t.type] * cover);
 
-  const counter = damage < t.hp ? counterDamage(b, u, t, fromHex, melee, t.hp - damage) : 0;
+  const counter = damage < t.hp ? counterDamage(b, u, t, fromCell, melee, t.hp - damage) : 0;
   return { damage, counter, melee };
 }
 
 /** Gegenschlag des Ziels, falls der Angreifer in seiner Reichweite steht. */
-function counterDamage(b: TacticalBattle, u: BattleUnit, t: BattleUnit, fromHex: number, melee: boolean, targetHp: number): number {
+function counterDamage(b: TacticalBattle, u: BattleUnit, t: BattleUnit, fromCell: number, melee: boolean, targetHp: number): number {
   if (targetHp <= 0) return 0;
-  if (distance(b, fromHex, t.hex) > unitRange(b, t)) return 0;
+  if (distance(b, fromCell, t.cell) > unitRange(b, t)) return 0;
   const S = b.sides[u.side];
   const T = b.sides[t.side];
-  let uCover = FIELD[b.field[fromHex]].cover;
+  let uCover = FIELD[b.field[fromCell]].cover;
   if (t.type === 'art') uCover = 1 + (uCover - 1) * 0.5;
   const factor = melee ? (t.type === 'art' ? 0.4 : 0.6) : 0.45;
   return (K * T.attack[t.type] * hpFactor(targetHp) * factor) / (S.defense[u.type] * uCover);
@@ -585,15 +590,15 @@ function isActiveUnit(b: TacticalBattle, u: BattleUnit | undefined): u is Battle
   return !!u && !b.result && u.side === b.active;
 }
 
-export function moveUnit(b: TacticalBattle, unitId: number, hex: number): boolean {
+export function moveUnit(b: TacticalBattle, unitId: number, cell: number): boolean {
   const u = findUnit(b, unitId);
   if (!isActiveUnit(b, u)) return false;
   const reach = reachable(b, u);
-  const r = reach.get(hex);
+  const r = reach.get(cell);
   if (!r) return false;
-  const path = pathTo(b, u, hex, reach);
-  u.hex = hex;
-  u.mp = inEnemyZone(b, u.side, hex) ? 0 : Math.max(0, u.mp - r.cost);
+  const path = pathTo(b, u, cell, reach);
+  u.cell = cell;
+  u.mp = inEnemyZone(b, u.side, cell) ? 0 : Math.max(0, u.mp - r.cost);
   u.moved = true;
   b.events.push({ kind: 'move', unit: u.id, path });
   return true;
@@ -609,7 +614,7 @@ export function attackUnit(b: TacticalBattle, unitId: number, targetId: number):
   const damage = Math.min(t.hp, roll(rng, est.damage));
   t.hp -= damage;
   let counter = 0;
-  const expectedCounter = counterDamage(b, u, t, u.hex, est.melee, t.hp);
+  const expectedCounter = counterDamage(b, u, t, u.cell, est.melee, t.hp);
   if (expectedCounter > 0) {
     counter = Math.min(u.hp, roll(rng, expectedCounter));
     u.hp -= counter;
@@ -705,10 +710,10 @@ function deployReserves(b: TacticalBattle, side: Side): void {
       }
     }
     if (best < 0) return;
-    const u: BattleUnit = { id: b.nextId++, side, type: t, hex: best, hp: MAX_HP, mp: 0, moved: false, acted: false };
+    const u: BattleUnit = { id: b.nextId++, side, type: t, cell: best, hp: MAX_HP, mp: 0, moved: false, acted: false };
     b.units.push(u);
     S.reserve[t]--;
-    b.events.push({ kind: 'enter', unit: u.id, hex: best, side, type: t });
+    b.events.push({ kind: 'enter', unit: u.id, cell: best, side, type: t });
   }
 }
 
@@ -749,7 +754,7 @@ export function withdraw(b: TacticalBattle, side: Side): void {
   const rng = new Rng(b.rngState);
   const captured: number[] = [];
   for (const u of sideUnits(b, side)) {
-    if (inEnemyZone(b, side, u.hex) && rng.chance(0.35)) {
+    if (inEnemyZone(b, side, u.cell) && rng.chance(0.35)) {
       captured.push(u.id);
       u.hp = 0;
     }
@@ -795,7 +800,7 @@ function sideStrength(b: TacticalBattle, side: Side, mode: 'attack' | 'defense')
   const vals = mode === 'attack' ? S.attack : S.defense;
   let total = 0;
   for (const u of sideUnits(b, side)) {
-    const cover = mode === 'defense' ? FIELD[b.field[u.hex]].cover : 1;
+    const cover = mode === 'defense' ? FIELD[b.field[u.cell]].cover : 1;
     total += vals[u.type] * hpFactor(u.hp) * cover;
   }
   for (const t of UNIT_TYPES) total += vals[t] * S.reserve[t];
@@ -808,14 +813,14 @@ export function shouldWithdraw(b: TacticalBattle, side: Side): boolean {
   return sideStrength(b, 0, 'attack') < 0.3 * sideStrength(b, 1, 'defense');
 }
 
-function positional(b: TacticalBattle, u: BattleUnit, hex: number, enemies: BattleUnit[]): number {
-  const cover = FIELD[b.field[hex]].cover;
+function positional(b: TacticalBattle, u: BattleUnit, cell: number, enemies: BattleUnit[]): number {
+  const cover = FIELD[b.field[cell]].cover;
   const me = b.sides[u.side];
   let s = (cover - 1) * (u.side === 1 ? 6 : 3);
   let threat = 0;
   let minD = Infinity;
   for (const e of enemies) {
-    const d = distance(b, e.hex, hex);
+    const d = distance(b, e.cell, cell);
     if (d < minD) minD = d;
     const E = b.sides[e.side];
     const reach = Math.ceil(TACTICS[e.type].mp / 1.5) + E.range[e.type];
@@ -825,7 +830,7 @@ function positional(b: TacticalBattle, u: BattleUnit, hex: number, enemies: Batt
     threat += (K * E.attack[e.type] * hpFactor(e.hp)) / (me.defense[u.type] * c);
   }
   s -= threat * (u.side === 0 ? 0.12 : 0.35) * VALUE[u.type];
-  const range = unitRange(b, u, hex);
+  const range = unitRange(b, u, cell);
   if (u.side === 0) {
     // Der Angreifer steht unter Zeitdruck: je später, desto entschlossener
     const urgency = 1.1 + 0.12 * b.round;
@@ -836,7 +841,7 @@ function positional(b: TacticalBattle, u: BattleUnit, hex: number, enemies: Batt
       s -= minD * urgency;
     }
   } else {
-    s -= distance(b, hex, b.town) * 0.5;
+    s -= distance(b, cell, b.town) * 0.5;
     if (u.type === 'art' && minD <= 1) s -= 3;
   }
   return s;
@@ -845,15 +850,15 @@ function positional(b: TacticalBattle, u: BattleUnit, hex: number, enemies: Batt
 function aiActUnit(b: TacticalBattle, u: BattleUnit): void {
   const enemies = b.units.filter((e) => e.side !== u.side);
   if (!enemies.length) return;
-  const candidates = [u.hex, ...reachable(b, u).keys()];
-  let best = { score: -Infinity, hex: u.hex, target: -1 };
-  for (const hex of candidates) {
-    let score = positional(b, u, hex, enemies);
+  const candidates = [u.cell, ...reachable(b, u).keys()];
+  let best = { score: -Infinity, cell: u.cell, target: -1 };
+  for (const cell of candidates) {
+    let score = positional(b, u, cell, enemies);
     let attackBest = 0;
     let target = -1;
     for (const t of enemies) {
-      if (!canAttackFrom(u, hex) || distance(b, hex, t.hex) > unitRange(b, u, hex)) continue;
-      const est = estimateAttack(b, u, t, hex);
+      if (!canAttackFrom(u, cell) || distance(b, cell, t.cell) > unitRange(b, u, cell)) continue;
+      const est = estimateAttack(b, u, t, cell);
       const dealt = Math.min(est.damage, t.hp);
       let v = dealt * VALUE[t.type] - est.counter * VALUE[u.type] * 1.15;
       if (est.damage >= t.hp * 0.9) v += 4 * VALUE[t.type];
@@ -864,9 +869,9 @@ function aiActUnit(b: TacticalBattle, u: BattleUnit): void {
       }
     }
     score += attackBest;
-    if (score > best.score + 1e-9) best = { score, hex, target };
+    if (score > best.score + 1e-9) best = { score, cell, target };
   }
-  if (best.hex !== u.hex) moveUnit(b, u.id, best.hex);
+  if (best.cell !== u.cell) moveUnit(b, u.id, best.cell);
   if (best.target >= 0 && !b.result) {
     const t = findUnit(b, best.target);
     if (t && attackTargets(b, u).some((x) => x.id === t.id)) attackUnit(b, u.id, t.id);

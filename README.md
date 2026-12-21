@@ -46,7 +46,7 @@ Die fertigen `.exe`-Dateien liegen danach im Ordner `release\`. Zum direkten Sta
 
 - **Electron 45** (Chromium + Node.js), offiziell unterstützt unter Windows 10 und 11 (x64)
 - Darstellung per HTML5-Canvas mit Hardwarebeschleunigung (DirectX über Chromium/ANGLE), HiDPI-fähig:
-  gemalte Karte mit Relief, Jahreszeiten (Frühjahr/Herbst), Flüssen, Küsten und Brandung, sichtbaren Ausbauten,
+  gemalte Karte mit gewachsenen Provinzgrenzen, Relief, Jahreszeiten (Frühjahr/Herbst), Flüssen, Küsten und Brandung, sichtbaren Ausbauten,
   wachsenden Industriestädten, Truppenfiguren, Minikarte, selbst erzeugter Musik und Geräuschen (Web Audio, abschaltbar) und Animationen (Züge, Rauch, Wasser, Wolken, Schlachten –
   über „Animation“ abschaltbar)
 - Keine Abhängigkeit von DirectDraw, 16-Bit-Komponenten, veralteten Laufzeitbibliotheken oder Kompatibilitätsmodi
@@ -68,7 +68,7 @@ Die fertigen `.exe`-Dateien liegen danach im Ordner `release\`. Zum direkten Sta
 | **Diplomatie** | Geschenke, Gesandtschaften und Botschaften, Handelsabkommen, Nichtangriffspakte, Bündnisse, Krieg und Frieden; Einfluss auf Kleinstaaten bis zum Anschluss; Handel mit Kleinstaaten und Konzessionen durch Erschließer. |
 | **Militär** | Infanterie, Kavallerie und Artillerie in mehreren Generationen, versorgt mit Rüstung und Proviant. Fällt eine Hauptstadt, kapituliert die Nation. |
 | **Seestreitkräfte** | Seegebiete, Kriegsschiffe in drei Generationen und Truppentransporter; Seeschlachten, Blockaden feindlicher Häfen und Landungen an fremden Küsten. |
-| **Schlachten** | Eigene Schlachten auf einem Hex-Schlachtfeld aus dem Provinzgelände selbst befehligen (Deckung, Flüsse mit Brücken und Furten, Schanzen, Flanken, Reserven) – oder automatisch berechnen lassen. |
+| **Schlachten** | Eigene Schlachten auf einem Schlachtfeld aus dem Provinzgelände selbst befehligen (gerade Reihen, Bewegung in acht Richtungen, Deckung, Flüsse mit Brücken und Furten, Schanzen, Flanken, Reserven) – oder automatisch berechnen lassen. |
 
 **Szenarien:** „1850 – Aufbruch“, „1865 – Gründerjahre“ und „1880 – Wettrüsten“ (die Welt wird bis zum Startjahr vorentwickelt), 3 bis 7 Großmächte auf drei Kartengrößen.
 
@@ -108,9 +108,10 @@ npm run dist:win     # Windows-Installer und portable EXE nach release/
 
 ```
 src/engine/   Spiellogik ohne Oberfläche (deterministisch, vollständig testbar)
-  mapgen.ts     Kartengenerator (Hex-Karte, Gelände, Provinzen, Startgebiete)
+  mapgen.ts     Kartengenerator (Felder, Gelände, Provinzen, Startgebiete)
   economy.ts    Förderung, Transport, Industrie, Ernährung, Steuern, Weltmarkt
   military.ts   Truppenbefehle, Schlachten, Eroberung, Kapitulation
+  grid.ts       Reihen und Entfernungen auf dem Schlachtfeld
   tactical.ts   Taktische Schlachten: Schlachtfeld, Bewegung, Feuer, Nahkampf, Schlacht-KI
   naval.ts      Seegebiete, Flotten, Seeschlachten, Blockaden, Landungen
   minors.ts     Kleinstaaten: Handel, Nachfrage und Angebot, Konzessionen

@@ -203,7 +203,7 @@ export function showHelp(): void {
     sec(
       'Schlachten',
       'Greifst du an oder wirst du angegriffen, kannst du die Schlacht selbst befehligen oder automatisch berechnen lassen (Voreinstellung im Menü). Das Schlachtfeld entsteht aus dem Gelände der Provinz: Wälder, Anhöhen und Ortschaften geben Deckung, Flüsse sind nur an Brücken und Furten passierbar, jede Festungsstufe bringt drei Schanzen.',
-      'Wähle eine Einheit, ziehe sie auf ein hell markiertes Feld und greife rot markierte Gegner an. Infanterie feuert zwei Felder weit und stürmt im Nahkampf, Kavallerie greift nach einem Anritt mit Wucht an, Artillerie schießt weit, mindert die Deckung des Ziels, kann aber nicht in derselben Runde ziehen und feuern. Wer neben einem Gegner steht, wird gebunden; Flankenangriffe von mehreren Seiten verstärken den Schaden. Der Angreifer muss alle Verteidiger schlagen, bevor nach zwölf Runden die Dämmerung hereinbricht.',
+      'Wähle eine Einheit, ziehe sie auf ein hell markiertes Feld (gerade oder schräg; schräge Schritte kosten anderthalb Bewegungspunkte) und greife rot markierte Gegner an. Infanterie feuert zwei Felder weit und stürmt im Nahkampf, Kavallerie greift nach einem Anritt mit Wucht an, Artillerie schießt weit, mindert die Deckung des Ziels, kann aber nicht in derselben Runde ziehen und feuern. Wer neben einem Gegner steht, wird gebunden; Flankenangriffe von mehreren Seiten verstärken den Schaden. Der Angreifer muss alle Verteidiger schlagen, bevor nach zwölf Runden die Dämmerung hereinbricht.',
     ),
     sec(
       'Kongress der Nationen',

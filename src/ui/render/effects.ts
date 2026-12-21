@@ -56,7 +56,7 @@ export class MapEffects {
   private worldW = 1;
   private worldH = 1;
 
-  constructor(private readonly hex: number) {}
+  constructor(private readonly cell: number) {}
 
   /** Baut Züge, Schornsteine und Wolken neu auf, wenn sich das Spiel verändert hat. */
   sync(s: GameState, worldW: number, worldH: number): void {
@@ -71,7 +71,7 @@ export class MapEffects {
     this.trains = [];
     this.chimneys = [];
     const adj = adjacency(s.width, s.height);
-    const center = (t: number) => tileCenter(t % s.width, Math.floor(t / s.width), this.hex);
+    const center = (t: number) => tileCenter(t % s.width, Math.floor(t / s.width), this.cell);
     for (const n of s.nations) {
       if (!n.alive) continue;
       // Strecken von der Hauptstadt zu den Endpunkten des Netzes
@@ -141,7 +141,7 @@ export class MapEffects {
   addBattles(s: GameState, now: number): void {
     for (const b of s.battles) {
       const p = s.provinces[b.province];
-      const [x, y] = tileCenter(p.center % s.width, Math.floor(p.center / s.width), this.hex);
+      const [x, y] = tileCenter(p.center % s.width, Math.floor(p.center / s.width), this.cell);
       this.battles.push({ x, y, until: now + 4.5, emit: 0 });
     }
   }
@@ -246,9 +246,9 @@ export class MapEffects {
 
   /** Glitzern auf dem Wasser in den sichtbaren Feldern. */
   drawWater(ctx: Ctx, s: GameState, now: number, view: { x0: number; y0: number; x1: number; y1: number }): void {
-    const hex = this.hex;
-    const rowH = hex * 1.5;
-    const colW = hex * Math.sqrt(3);
+    const cell = this.cell;
+    const rowH = cell * 1.5;
+    const colW = cell * Math.sqrt(3);
     const r0 = Math.max(0, Math.floor(view.y0 / rowH) - 1);
     const r1 = Math.min(s.height - 1, Math.ceil(view.y1 / rowH) + 1);
     const c0 = Math.max(0, Math.floor(view.x0 / colW) - 1);
@@ -259,13 +259,13 @@ export class MapEffects {
       for (let col = c0; col <= c1; col++) {
         const i = row * s.width + col;
         if (s.tiles[i].terrain !== 'wasser') continue;
-        const [cx, cy] = tileCenter(col, row, hex);
+        const [cx, cy] = tileCenter(col, row, cell);
         for (let k = 0; k < 2; k++) {
           const ph = now * (0.6 + seeded(i, k) * 0.5) + seeded(i, k + 3) * 6.283;
           const a = 0.5 + 0.5 * Math.sin(ph);
           if (a < 0.25) continue;
-          const x = cx + (seeded(i, k + 6) - 0.5) * hex * 1.3 + Math.sin(ph * 0.5) * 2;
-          const y = cy + (seeded(i, k + 9) - 0.5) * hex * 1.1;
+          const x = cx + (seeded(i, k + 6) - 0.5) * cell * 1.3 + Math.sin(ph * 0.5) * 2;
+          const y = cy + (seeded(i, k + 9) - 0.5) * cell * 1.1;
           ctx.strokeStyle = `rgba(235,245,250,${(a - 0.25) * 0.45})`;
           ctx.beginPath();
           ctx.moveTo(x - 3.5, y);

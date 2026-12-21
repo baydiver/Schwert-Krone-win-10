@@ -1,7 +1,6 @@
 /**
  * Bildschirm für taktische Schlachten: Schlachtfeld, Steuerung, Animationen und Ergebnis.
  */
-import { SQRT3 } from '../engine/hex';
 import {
   attackTargets,
   attackUnit,
@@ -34,7 +33,7 @@ import { audio } from './audio';
 import { clear, fmt1, h, raw } from './dom';
 import { unitIcon } from './icons';
 import { confirmDialog, showModal } from './modal';
-import { drawRegiment, fieldPixelSize, hexAtPixel, hexCenter, hexPath, renderFieldLayer, type FieldGeometry } from './render/battlefield';
+import { cellAtPixel, cellCenter, cellNorm, cellPath, drawRegiment, fieldPixelSize, renderFieldLayer, type FieldGeometry } from './render/battlefield';
 import type { Season } from './render/palette';
 
 export interface BattleViewOptions {
@@ -48,7 +47,7 @@ interface Disp {
   id: number;
   side: Side;
   type: UnitType;
-  /** Position in Feldkoordinaten (Sechseckradius 1) */
+  /** Position in Feldkoordinaten (Grundmaß 1) */
   x: number;
   y: number;
   hp: number;
@@ -77,12 +76,6 @@ interface Fx {
 }
 
 const TYPE_LABEL: Record<UnitType, string> = { inf: 'Infanterie', kav: 'Kavallerie', art: 'Artillerie' };
-
-function norm(w: number, x: number): [number, number] {
-  const col = x % w;
-  const row = Math.floor(x / w);
-  return [SQRT3 * (col + 0.5 * (row & 1)) + SQRT3 / 2, 1.5 * row + 1];
-}
 
 export function openBattle(opts: BattleViewOptions): void {
   new BattleView(opts);
@@ -129,7 +122,7 @@ class BattleView {
     this.shownSide = this.b.active;
     this.shownRound = this.b.round;
     this.logShown = this.b.log.length;
-    for (const u of this.b.units) this.addDisp(u.id, u.side, u.type, u.hex, u.hp, 1);
+    for (const u of this.b.units) this.addDisp(u.id, u.side, u.type, u.cell, u.hp, 1);
 
     this.canvas = h('canvas', { class: 'battle-canvas' });
     this.ctx = this.canvas.getContext('2d')!;
@@ -189,8 +182,8 @@ class BattleView {
   // Darstellungsmodell
   // -------------------------------------------------------------------------
 
-  private addDisp(id: number, side: Side, type: UnitType, hex: number, hp: number, a: number): Disp {
-    const [x, y] = norm(this.b.w, hex);
+  private addDisp(id: number, side: Side, type: UnitType, cell: number, hp: number, a: number): Disp {
+    const [x, y] = cellNorm(this.b.w, cell);
     const d: Disp = { id, side, type, x, y, hp, alpha: a, gone: false };
     this.disp.set(id, d);
     return d;
@@ -200,8 +193,8 @@ class BattleView {
     const alive = new Set<number>();
     for (const u of this.b.units) {
       alive.add(u.id);
-      const d = this.disp.get(u.id) ?? this.addDisp(u.id, u.side, u.type, u.hex, u.hp, 1);
-      const [x, y] = norm(this.b.w, u.hex);
+      const d = this.disp.get(u.id) ?? this.addDisp(u.id, u.side, u.type, u.cell, u.hp, 1);
+      const [x, y] = cellNorm(this.b.w, u.cell);
       d.x = x;
       d.y = y;
       d.hp = u.hp;
@@ -253,8 +246,8 @@ class BattleView {
         this.anim = { t0: now, dur: 380 / sp, update: () => {} };
         break;
       case 'enter': {
-        const d = this.disp.get(e.unit) ?? this.addDisp(e.unit, e.side, e.type, e.hex, MAX_HP, 0);
-        const [x, y] = norm(this.b.w, e.hex);
+        const d = this.disp.get(e.unit) ?? this.addDisp(e.unit, e.side, e.type, e.cell, MAX_HP, 0);
+        const [x, y] = cellNorm(this.b.w, e.cell);
         d.x = x;
         d.y = y;
         this.anim = { t0: now, dur: 160 / sp, update: (p) => (d.alpha = p) };
@@ -263,7 +256,7 @@ class BattleView {
       case 'move': {
         const d = this.disp.get(e.unit);
         if (!d || e.path.length < 2) break;
-        const pts = e.path.map((x) => norm(this.b.w, x));
+        const pts = e.path.map((x) => cellNorm(this.b.w, x));
         const steps = pts.length - 1;
         this.anim = {
           t0: now,
@@ -508,8 +501,8 @@ class BattleView {
     if (canAct && sel) {
       reach = reachable(this.b, sel);
       for (const x of reach.keys()) {
-        const [cx, cy] = hexCenter(g, W, x);
-        hexPath(ctx, cx, cy, size - 2);
+        const [cx, cy] = cellCenter(g, W, x);
+        cellPath(ctx, cx, cy, size, 2);
         ctx.fillStyle = 'rgba(255,248,215,0.2)';
         ctx.fill();
         ctx.strokeStyle = 'rgba(255,240,190,0.45)';
@@ -518,8 +511,8 @@ class BattleView {
       }
       const pulse = 0.55 + 0.45 * Math.sin(now / 220);
       for (const t of attackTargets(this.b, sel)) {
-        const [cx, cy] = hexCenter(g, W, t.hex);
-        hexPath(ctx, cx, cy, size - 2);
+        const [cx, cy] = cellCenter(g, W, t.cell);
+        cellPath(ctx, cx, cy, size, 2);
         ctx.strokeStyle = `rgba(220,60,40,${0.55 + 0.4 * pulse})`;
         ctx.lineWidth = 3;
         ctx.stroke();
@@ -528,19 +521,19 @@ class BattleView {
       if (sel.type !== 'kav' && !sel.acted) {
         const r = unitRange(this.b, sel);
         for (let x = 0; x < W * this.b.h; x++) {
-          if (x === sel.hex || reach.has(x)) continue;
-          const d = distance(this.b, x, sel.hex);
+          if (x === sel.cell || reach.has(x)) continue;
+          const d = distance(this.b, x, sel.cell);
           if (d > r) continue;
-          const [cx, cy] = hexCenter(g, W, x);
+          const [cx, cy] = cellCenter(g, W, x);
           ctx.fillStyle = 'rgba(200,70,40,0.07)';
-          hexPath(ctx, cx, cy, size - 2);
+          cellPath(ctx, cx, cy, size, 2);
           ctx.fill();
         }
       }
     }
     if (this.hover >= 0) {
-      const [cx, cy] = hexCenter(g, W, this.hover);
-      hexPath(ctx, cx, cy, size - 1);
+      const [cx, cy] = cellCenter(g, W, this.hover);
+      cellPath(ctx, cx, cy, size, 1);
       ctx.strokeStyle = 'rgba(255,255,255,0.75)';
       ctx.lineWidth = 2;
       ctx.stroke();
@@ -551,7 +544,7 @@ class BattleView {
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         path.forEach((x, k) => {
-          const [px, py] = hexCenter(g, W, x);
+          const [px, py] = cellCenter(g, W, x);
           if (k === 0) ctx.moveTo(px, py + size * 0.3);
           else ctx.lineTo(px, py + size * 0.3);
         });
@@ -693,13 +686,13 @@ class BattleView {
   // Eingabe
   // -------------------------------------------------------------------------
 
-  private hexFromEvent(e: MouseEvent): number {
+  private cellFromEvent(e: MouseEvent): number {
     const rect = this.canvas.getBoundingClientRect();
-    return hexAtPixel(this.screen, this.b, e.clientX - rect.left, e.clientY - rect.top);
+    return cellAtPixel(this.screen, this.b, e.clientX - rect.left, e.clientY - rect.top);
   }
 
   private onMove(e: MouseEvent): void {
-    const x = this.hexFromEvent(e);
+    const x = this.cellFromEvent(e);
     if (x !== this.hover) {
       this.hover = x;
       this.renderHover();
@@ -708,7 +701,7 @@ class BattleView {
 
   private onClick(e: MouseEvent): void {
     if (this.busy || this.human === null) return;
-    const x = this.hexFromEvent(e);
+    const x = this.cellFromEvent(e);
     if (x < 0) return;
     const u = unitAt(this.b, x);
     const sel = this.selected !== null ? findUnit(this.b, this.selected) : undefined;
