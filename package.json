@@ -1,7 +1,7 @@
 {
   "name": "dampf-und-krone",
   "productName": "Dampf und Krone",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Rundenbasiertes Wirtschafts- und Strategiespiel im Zeitalter der Industrialisierung – läuft nativ unter Windows 10 und 11.",
   "license": "MIT",
   "private": true,

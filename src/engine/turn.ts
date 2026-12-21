@@ -5,7 +5,7 @@ import { driftRelations, updateInfluence } from './diplomacy';
 import { runFinances, runProduction, runTrade, updateMarket, zeroFlows } from './economy';
 import { addLog } from './log';
 import { isContested, prepareOrders, settleAttack, type PendingAttack } from './military';
-import { maybeHoldCongress } from './congress';
+import { congressEnabled, holdFinalCongress, maybeHoldCongress } from './congress';
 import { cleanupConcessions } from './minors';
 import { resolveFleets } from './naval';
 import { Rng } from './rng';
@@ -176,7 +176,9 @@ export function checkVictory(s: GameState): void {
       return;
     }
   }
-  if (s.turn >= s.settings.maxTurns) {
+  if (s.turn >= s.settings.maxTurns && congressEnabled(s)) {
+    holdFinalCongress(s);
+  } else if (s.turn >= s.settings.maxTurns) {
     const best = ranking(s)[0];
     s.gameOver = {
       winner: best.id,

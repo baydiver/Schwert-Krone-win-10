@@ -172,7 +172,7 @@ export function showHelp(): void {
     { class: 'help' },
     sec(
       'Ziel des Spiels',
-      'Du lenkst eine Großmacht im Zeitalter der Industrialisierung – ab 1850 oder in einem späteren Szenario (1865, 1880), in dem die Welt schon vorentwickelt ist. Jede Runde ist ein halbes Jahr. Gewinne durch Vorherrschaft (die Hälfte aller Provinzen), durch Eroberung aller rivalisierenden Hauptstädte, durch eine Zweidrittelmehrheit im Kongress der Nationen (ab 1860 alle zehn Jahre, abschaltbar) oder durch das höchste Prestige am Ende der Epoche.',
+      'Du lenkst eine Großmacht im Zeitalter der Industrialisierung – ab 1850 oder in einem späteren Szenario (1865, 1880), in dem die Welt schon vorentwickelt ist. Jede Runde ist ein halbes Jahr. Gewinne durch Vorherrschaft (die Hälfte aller Provinzen), durch Eroberung aller rivalisierenden Hauptstädte, durch eine Zweidrittelmehrheit im Kongress der Nationen (ab 1860 alle zehn Jahre, abschaltbar) oder im Schlusskongress am Ende der Epoche, bei dem die meisten Stimmen genügen. Ohne Kongress entscheidet dann das Prestige.',
     ),
     sec(
       'Rohstoffe und Bodenschätze',
@@ -193,7 +193,7 @@ export function showHelp(): void {
     ),
     sec(
       'Handel',
-      'Aufträge gelten jede Runde, bis du sie änderst. Zuerst handeln die Großmächte untereinander zum Handelspreis; was übrig bleibt, geht an den Weltmarkt (Verkauf 85 %, Kauf 115 %). Wie viel du handeln kannst, begrenzt der Laderaum: fremde Frachter plus deine eigene Handelsflotte. Mit Embargos sperrst du den Handel mit einer Nation, mit Subventionen gewährst du ihr Preisnachlass. Unter „Angebote der Großmächte“ siehst du, was die anderen anbieten und suchen, und kannst bevorzugte Partner festlegen, bei denen du zuerst einkaufst.',
+      'Aufträge gelten jede Runde, bis du sie änderst. Zuerst handeln die Großmächte untereinander zum Handelspreis; was übrig bleibt, geht an den Weltmarkt (Verkauf 85 %, Kauf 115 %). Der begrenzte Weltmarkt nimmt und liefert höchstens vier Einheiten je Ware und Runde – wer mehr absetzen will, braucht Gesandtschaften, Verträge und gute Beziehungen (beim Spielstart umstellbar). Wie viel du handeln kannst, begrenzt der Laderaum: fremde Frachter plus deine eigene Handelsflotte. Mit Embargos sperrst du den Handel mit einer Nation, mit Subventionen gewährst du ihr Preisnachlass. Unter „Angebote der Großmächte“ siehst du, was die anderen anbieten und suchen, und kannst bevorzugte Partner festlegen, bei denen du zuerst einkaufst.',
     ),
     sec(
       'Militär',
@@ -207,7 +207,7 @@ export function showHelp(): void {
     ),
     sec(
       'Kongress der Nationen',
-      'Ab 1860 tritt alle zehn Jahre der Kongress zusammen. Zur Wahl stehen die beiden Mächte mit dem höchsten Prestige. Jede Großmacht hat eine Stimme je Provinz (die Hauptstadt zählt dreifach) und wählt nach Beziehungen, Verträgen und militärischer Stärke; jeder Kleinstaat stimmt für die Kandidatin mit dem größten Einfluss. Wer zwei Drittel aller Stimmen erhält, wird zur führenden Macht gewählt und gewinnt. Deine eigene Stimme legst du in der Übersicht fest.',
+      'Ab 1860 tritt alle zehn Jahre der Kongress zusammen. Zur Wahl stehen die beiden Mächte mit dem höchsten Prestige. Jede Großmacht hat eine Stimme je Provinz (die Hauptstadt zählt dreifach) und wählt nach Beziehungen, Verträgen und militärischer Stärke; jeder Kleinstaat stimmt für die Kandidatin mit dem größten Einfluss. Wer zwei Drittel aller Stimmen erhält, wird zur führenden Macht gewählt und gewinnt. Am Ende der Epoche tagt der Schlusskongress: Dann genügen die meisten Stimmen. Deine eigene Stimme legst du in der Übersicht fest.',
     ),
     sec(
       'Seestreitkräfte',

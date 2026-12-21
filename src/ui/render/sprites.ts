@@ -90,7 +90,7 @@ function cow(ctx: Ctx, x: number, y: number, flip: boolean): void {
   ctx.fill();
 }
 
-/** Zeichnet die Landschaftsdetails eines Feldes (Weltkoordinaten, Sechseck-Radius ~26). */
+/** Zeichnet die Landschaftsdetails eines Feldes (Weltkoordinaten, Feldradius ~26). */
 export function drawTerrainDetail(ctx: Ctx, i: number, t: TerrainId, cx: number, cy: number, season: Season): void {
   const r = (k: number) => seeded(i, k + 10);
   const autumn = season === 'herbst';

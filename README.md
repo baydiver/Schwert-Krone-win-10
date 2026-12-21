@@ -46,7 +46,7 @@ Die fertigen `.exe`-Dateien liegen danach im Ordner `release\`. Zum direkten Sta
 
 - **Electron 45** (Chromium + Node.js), offiziell unterstützt unter Windows 10 und 11 (x64)
 - Darstellung per HTML5-Canvas mit Hardwarebeschleunigung (DirectX über Chromium/ANGLE), HiDPI-fähig:
-  gemalte Karte mit Relief, Jahreszeiten (Frühjahr/Herbst), Flüssen, Küsten und Brandung, sichtbaren Ausbauten,
+  gemalte Karte wahlweise mit Sechseckraster oder geschwungenen Grenzen, Relief, Jahreszeiten (Frühjahr/Herbst), Flüssen, Küsten und Brandung, sichtbaren Ausbauten,
   wachsenden Industriestädten, Truppenfiguren, Minikarte, selbst erzeugter Musik und Geräuschen (Web Audio, abschaltbar) und Animationen (Züge, Rauch, Wasser, Wolken, Schlachten –
   über „Animation“ abschaltbar)
 - Keine Abhängigkeit von DirectDraw, 16-Bit-Komponenten, veralteten Laufzeitbibliotheken oder Kompatibilitätsmodi
@@ -63,7 +63,7 @@ Die fertigen `.exe`-Dateien liegen danach im Ordner `release\`. Zum direkten Sta
 | **Kolonnen** | Pioniere bauen Bahnstrecken, Depots und Häfen; Agrar-, Forst- und Bergbaukolonnen bauen Felder aus, legen Sümpfe trocken und bohren nach Öl. |
 | **Anbindung** | Nur Felder an Hauptstadt, Depots (am Bahnnetz) oder Häfen liefern Rohstoffe; Transportkapazität und Schiffsraum begrenzen die Menge. |
 | **Industrie** | 13 Betriebe: Sägewerk, Stahlwerk, Weberei, Baumwollspinnerei, Papiermühle, Raffinerie, Konservenfabrik, Maschinenfabrik, Kleiderfabrik, Warenmanufaktur, Möbeltischlerei, Waffenfabrik und Elektrizitätswerk. Neue Arbeiter brauchen Kleidung und Möbel, Ausbildung braucht Papier; Arbeiter, Facharbeiter und Meister müssen ernährt werden. |
-| **Handel** | Erst mit den anderen Großmächten (Handelspartner bevorzugt, Embargos, Subventionen), dann mit dem Weltmarkt. Die eigene Handelsflotte erweitert den Laderaum. |
+| **Handel** | Erst mit den anderen Großmächten (Handelspartner bevorzugt, Embargos, Subventionen), dann mit dem Weltmarkt, der je Ware und Runde nur begrenzte Mengen aufnimmt (abschaltbar) – für größere Geschäfte braucht es Partner. Die eigene Handelsflotte erweitert den Laderaum. |
 | **Erfindungen** | 22 Patente vom Fruchtwechsel bis zum Schlachtschiff, die Ausbaustufen, Betriebe sowie Einheiten- und Schiffsgenerationen freischalten. |
 | **Diplomatie** | Geschenke, Gesandtschaften und Botschaften, Handelsabkommen, Nichtangriffspakte, Bündnisse, Krieg und Frieden; Einfluss auf Kleinstaaten bis zum Anschluss; Handel mit Kleinstaaten und Konzessionen durch Erschließer. |
 | **Militär** | Infanterie, Kavallerie und Artillerie in mehreren Generationen, versorgt mit Rüstung und Proviant. Fällt eine Hauptstadt, kapituliert die Nation. |
@@ -72,7 +72,7 @@ Die fertigen `.exe`-Dateien liegen danach im Ordner `release\`. Zum direkten Sta
 
 **Szenarien:** „1850 – Aufbruch“, „1865 – Gründerjahre“ und „1880 – Wettrüsten“ (die Welt wird bis zum Startjahr vorentwickelt), 3 bis 7 Großmächte auf drei Kartengrößen.
 
-**Sieg:** Vorherrschaft (die Hälfte aller Provinzen), Eroberung aller Rivalen, eine Zweidrittelmehrheit im Kongress der Nationen (ab 1860 alle zehn Jahre, abschaltbar) – oder das höchste Prestige am Ende der Epoche.
+**Sieg:** Vorherrschaft (die Hälfte aller Provinzen), Eroberung aller Rivalen, eine Zweidrittelmehrheit im Kongress der Nationen (ab 1860 alle zehn Jahre, abschaltbar) – oder die meisten Stimmen im Schlusskongress am Ende der Epoche (ohne Kongress: das höchste Prestige).
 
 ### Steuerung
 

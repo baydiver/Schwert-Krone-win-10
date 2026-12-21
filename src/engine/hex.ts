@@ -1,6 +1,7 @@
 /**
- * Hex-Geometrie für eine Karte mit "spitzen" Sechsecken (pointy-top) im
- * "odd-r"-Versatz: ungerade Zeilen sind um eine halbe Breite nach rechts verschoben.
+ * Feldgeometrie der Strategiekarte: versetzte Reihen ("odd-r"), jedes Feld hat bis zu sechs
+ * gleich weit entfernte Nachbarn (Sechsecke). Die Strategiekarte kann sie als Raster oder als
+ * geschwungene Ländereien zeichnen (siehe ui/render/shapes.ts).
  */
 export const SQRT3 = Math.sqrt(3);
 
@@ -84,25 +85,4 @@ export function hexCorners(cx: number, cy: number, size: number): Array<[number,
     pts.push([cx + size * Math.cos(angle), cy + size * Math.sin(angle)]);
   }
   return pts;
-}
-
-/**
- * Index der gemeinsamen Kante zwischen Feld a und seinem Nachbarn b,
- * passend zu hexCorners: Kante i verbindet Ecke i und Ecke i+1.
- */
-export function sharedEdge(width: number, a: number, b: number): number {
-  const col = a % width;
-  const row = Math.floor(a / width);
-  const dirs = row & 1 ? ODD_DIRS : EVEN_DIRS;
-  const bc = b % width;
-  const br = Math.floor(b / width);
-  for (let d = 0; d < 6; d++) {
-    if (col + dirs[d][0] === bc && row + dirs[d][1] === br) {
-      // Richtungen d: 0=O, 1=NO, 2=NW, 3=W, 4=SW, 5=SO.
-      // Kante i (zwischen Ecke i und i+1) zeigt nach 60·i Grad (y nach unten):
-      // Kante 0 = O, 1 = SO, 2 = SW, 3 = W, 4 = NW, 5 = NO.
-      return [0, 5, 4, 3, 2, 1][d];
-    }
-  }
-  return -1;
 }

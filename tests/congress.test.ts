@@ -1,3 +1,4 @@
+import { checkVictory } from '../src/engine/turn';
 import { CONGRESS_INTERVAL, congressCandidates, maybeHoldCongress, nationVotes, nextCongressTurn, tallyCongress } from '../src/engine/congress';
 import { newGame } from '../src/engine/game';
 import { prestige } from '../src/engine/score';
@@ -75,5 +76,29 @@ describe('Kongress der Nationen', () => {
     const before = prestige(s, 0);
     s.fleets.push({ id: s.nextId++, owner: 0, zone: 0, ships: { kriegsschiff: 4, transporter: 0 }, cargo: { inf: 0, kav: 0, art: 0 }, dest: null, landing: null });
     expect(prestige(s, 0)).toBe(before + 12);
+  });
+});
+
+describe('Schlusskongress', () => {
+  it('am Ende der Epoche entscheiden die meisten Stimmen', () => {
+    const s = game();
+    s.turn = s.settings.maxTurns - 1;
+    expect(nextCongressTurn(s)).toBe(s.settings.maxTurns);
+    s.turn = s.settings.maxTurns;
+    const t = tallyCongress(s);
+    const most = Math.max(...t.candidates.map((c) => t.votes[c]));
+    checkVictory(s);
+    expect(s.congress?.final).toBe(true);
+    expect(s.gameOver).not.toBeNull();
+    expect(t.votes[s.gameOver!.winner]).toBe(most);
+  });
+
+  it('ohne Kongress entscheidet das Prestige', () => {
+    const s = game(11, false);
+    s.turn = s.settings.maxTurns;
+    checkVictory(s);
+    const best = s.nations.map((n) => ({ id: n.id, p: prestige(s, n.id) })).sort((a, b) => b.p - a.p)[0];
+    expect(s.gameOver?.winner).toBe(best.id);
+    expect(s.congress).toBeUndefined();
   });
 });

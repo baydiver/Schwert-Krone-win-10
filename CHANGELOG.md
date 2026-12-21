@@ -4,6 +4,18 @@ Jede Version hat hier einen Abschnitt `## <Version> – <Datum>`. Wird die Versi
 `package.json` erhöht und nach `main` übernommen, erstellt GitHub automatisch Tag und Release
 und übernimmt den passenden Abschnitt als Beschreibung.
 
+## 1.1.0 – 2026-12-21
+
+- Begrenzter Weltmarkt: Er nimmt und liefert höchstens vier Einheiten je Ware, Nation und Runde.
+  Wer mehr absetzen will, braucht Kleinstaaten und Großmächte als Partner. Beim Spielstart
+  lässt sich auch der freie Weltmarkt wählen; ältere Spielstände behalten ihn
+- Schlusskongress: Am Ende der Epoche entscheiden die meisten Stimmen über den Sieg
+  (ohne Kongress weiterhin das Prestige)
+- Karte wahlweise mit Sechseckraster oder mit geschwungenen Küsten und Grenzen (Knopf „Raster“)
+- Die Provinz unter dem Mauszeiger tritt als Ganzes hervor
+- Minikarte mit sauberen Umrissen; lange Auftragstexte werden nicht mehr abgeschnitten
+- Spielstände aus 1.0.0 lassen sich weiter laden
+
 ## 1.0.0 – 2026-12-21
 
 Erste Version von Dampf & Krone – rundenbasierte Wirtschafts- und Eroberungsstrategie im

@@ -48,8 +48,8 @@ export function showTurnReport(app: App, fromTurn: number): void {
         'p',
         { class: `note ${c.winner === null ? 'info' : c.winner === me ? 'good' : 'bad'}` },
         c.candidates.map((x) => `${s.nations[x].name}: ${c.votes[x]} Stimmen`).join(' · '),
-        ` · Enthaltungen ${c.abstain} · nötig ${c.needed} von ${c.total}. `,
-        c.winner === null ? 'Keine Zweidrittelmehrheit – der Kongress tritt in zehn Jahren wieder zusammen.' : `${s.nations[c.winner].title} ist gewählt.`,
+        ` · Enthaltungen ${c.abstain} · ${c.final ? `Schlusskongress, ${c.total} Stimmen` : `nötig ${c.needed} von ${c.total}`}. `,
+        c.winner === null ? 'Keine Zweidrittelmehrheit – der Kongress tritt später wieder zusammen.' : `${s.nations[c.winner].title} ist gewählt.`,
       ),
     );
   }
